@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+out/
+native/porter/
+bin/cpatch
+files/lib*.so
+files/patched/
+files/dex/
+/app/
+native/app/out/
