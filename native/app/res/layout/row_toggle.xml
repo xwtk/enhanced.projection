@@ -29,6 +29,14 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/row_value"
+        android:visibility="gone"
+        android:textSize="23sp"
+        android:textColor="@color/list_title"
+        android:layout_marginLeft="16dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
     <ImageView
         android:id="@+id/row_check"
         android:src="@drawable/ic_checkbox_off"

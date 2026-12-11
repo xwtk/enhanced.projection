@@ -42,7 +42,7 @@ final class StatusPane {
 
     /** everything the tab shows, gathered at once */
     static final class Snapshot {
-        Map<String, Boolean> settings;
+        Map<String, String> settings;
         List<Epp.Switch> switches;
         final Map<String, String> state = new HashMap<String, String>();
         /** what each switch's status tool said, by key */
@@ -175,7 +175,7 @@ final class StatusPane {
         s.switches = Epp.switches(c);
         s.settings = Epp.read(c, s.switches);
         long now = System.currentTimeMillis();
-        boolean ultra = Boolean.TRUE.equals(s.settings.get("carplay_ultra"));
+        boolean ultra = Epp.on(s.settings, "carplay_ultra");
         s.state.put("egmp-carplay-ev-routing", "loaded 0.4.3-ioniq6.15.1 " + (now - 600000));
         s.state.put("cp-climate", ultra ? "loaded 1.2.2 " + (now - 600000) : "off");
         parseTool(s, "pkg enhanced.projection 3.1.3\npkg wireless.projection 2.0.4\npkg carplay.ev-routing 1.0.0\n"
@@ -213,17 +213,18 @@ final class StatusPane {
         y.removeAllViews();
         List<Row> r = new ArrayList<Row>();
         for (Epp.Switch w : s.switches) {
-            boolean on = Boolean.TRUE.equals(s.settings.get(w.key));
+            String v = s.settings.get(w.key);
+            boolean on = w.choices != null ? !"0".equals(v) : "1".equals(v);
             section(f, w.name);
             r.clear();
-            r.add(new Row(t(R.string.st_switch), on ? "On" : "Off", on ? OK : OFF));
+            r.add(new Row(t(R.string.st_switch), w.choices != null ? w.label(v) : on ? "On" : "Off", on ? OK : OFF));
             if (w.state != null) r.add(mod(s, w.state, on, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
                     w.loadsIn != null ? w.loadsIn : "The app"));
             List<Row> x = s.extra.get(w.key);
             if (x != null) r.addAll(x);
             rows(f, r);
         }
-        boolean logging = Boolean.TRUE.equals(s.settings.get(Epp.LOGGING));
+        boolean logging = Epp.on(s.settings, Epp.LOGGING);
 
         section(f, t(R.string.logging));
         r.clear();

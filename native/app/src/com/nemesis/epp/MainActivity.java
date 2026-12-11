@@ -25,7 +25,7 @@ import java.util.Map;
  */
 public class MainActivity extends Activity {
     static final int SETTINGS = 0, STATUS = 1, LOGS = 2;
-    private Map<String, Boolean> settings;
+    private Map<String, String> settings;
     private java.util.List<Epp.Switch> switches;
     private volatile boolean busy;
     private StatusPane status;
@@ -142,47 +142,91 @@ public class MainActivity extends Activity {
         f.removeAllViews();
         l.removeAllViews();
         // one per installed feature package and add-on (/data/nemesis/epp/switches)
-        for (Epp.Switch w : switches) addRow(f, w.key, w.name, w.summary, w.applies);
+        for (Epp.Switch w : switches) addRow(f, w.key, w.name, w.summary, w.applies, w);
         if (switches.isEmpty()) {
             TextView none = (TextView) LayoutInflater.from(this).inflate(R.layout.row_note, f, false);
             none.setText(R.string.no_switches);
             f.addView(none);
         }
-        addRow(l, Epp.LOGGING, getString(R.string.logging_switch), getString(R.string.logging_sum), "now");
+        addRow(l, Epp.LOGGING, getString(R.string.logging_switch), getString(R.string.logging_sum), "now", null);
         showLogStatus();
         showTab(tab < 0 ? savedTab() : tab);
     }
 
-    private void addRow(LinearLayout into, final String key, final String title, String sum, final String applies) {
+    /** a checkbox row, or for a switch with choices (w.choices) a row showing its choice that opens a list */
+    private void addRow(LinearLayout into, final String key, final String title, String sum, final String applies, final Epp.Switch w) {
         View row = LayoutInflater.from(this).inflate(R.layout.row_toggle, into, false);
         ((TextView) row.findViewById(R.id.row_title)).setText(title);
         ((TextView) row.findViewById(R.id.row_summary)).setText(sum);
         final ImageView check = (ImageView) row.findViewById(R.id.row_check);
-        check.setImageResource(settings.get(key) ? R.drawable.ic_checkbox_on : R.drawable.ic_checkbox_off);
+        final TextView value = (TextView) row.findViewById(R.id.row_value);
+        if (w != null && w.choices != null) {
+            check.setVisibility(View.GONE);
+            value.setVisibility(View.VISIBLE);
+            value.setText(w.label(settings.get(key)));
+        } else
+            check.setImageResource(icon(settings.get(key)));
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (!busy) toggle(key, title, applies, check);
+                if (busy) return;
+                if (w != null && w.choices != null) choose(w, value);
+                else toggle(key, title, applies, check);
             }
         });
         into.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private void toggle(final String key, final String title, final String applies, final ImageView check) {
+    private static int icon(String v) {
+        return "1".equals(v) ? R.drawable.ic_checkbox_on : R.drawable.ic_checkbox_off;
+    }
+
+    private void toggle(String key, String title, String applies, final ImageView check) {
+        final String old = settings.get(key), want = "1".equals(old) ? "0" : "1";
+        check.setImageResource(icon(want));
+        save(key, old, want, title, applies, new Runnable() {
+            public void run() {
+                check.setImageResource(icon(old));
+            }
+        });
+    }
+
+    private void choose(final Epp.Switch w, final TextView value) {
+        final String old = settings.get(w.key);
+        final int cur = Integer.parseInt(old);
+        new AlertDialog.Builder(this)
+                .setTitle(w.name)
+                .setSingleChoiceItems(w.choices, cur < w.choices.length ? cur : 0, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        d.dismiss();
+                        if (which == cur || busy) return;
+                        value.setText(w.choices[which]);
+                        save(w.key, old, String.valueOf(which), w.name, w.applies, new Runnable() {
+                            public void run() {
+                                value.setText(w.label(old));
+                            }
+                        });
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** writes the setting off the UI thread; undo puts the row back when it could not be saved */
+    private void save(final String key, final String old, final String want, final String title, final String applies,
+            final Runnable undo) {
         busy = true;
-        final boolean want = !settings.get(key);
-        check.setImageResource(want ? R.drawable.ic_checkbox_on : R.drawable.ic_checkbox_off);
         new Thread(new Runnable() {
             public void run() {
                 settings.put(key, want);
                 boolean ok = Epp.write(MainActivity.this, settings);
-                if (ok && Epp.LOGGING.equals(key)) ok = Epp.setLogging(want);
+                if (ok && Epp.LOGGING.equals(key)) ok = Epp.setLogging("1".equals(want));
                 final boolean saved = ok;
                 runOnUiThread(new Runnable() {
                     public void run() {
                         busy = false;
                         if (!saved) {
-                            settings.put(key, !want);
-                            check.setImageResource(!want ? R.drawable.ic_checkbox_on : R.drawable.ic_checkbox_off);
+                            settings.put(key, old);
+                            undo.run();
                             toast(getString(R.string.failed));
                             return;
                         }
@@ -257,7 +301,7 @@ public class MainActivity extends Activity {
         busy = true;
         new Thread(new Runnable() {
             public void run() {
-                Epp.deleteLogs(MainActivity.this, settings.get(Epp.LOGGING));
+                Epp.deleteLogs(MainActivity.this, Epp.on(settings, Epp.LOGGING));
                 runOnUiThread(new Runnable() {
                     public void run() {
                         busy = false;

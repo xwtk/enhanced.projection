@@ -17,6 +17,7 @@
     <string name="restart_msg">%s changes when the head unit restarts. Restart it now, or the change waits for the next start.</string>
     <string name="restart_now">Restart Now</string>
     <string name="later">Later</string>
+    <string name="cancel">Cancel</string>
     <string name="applied">Applied.</string>
     <string name="applies_connect">Applies when the phone next connects.</string>
     <string name="no_switches">No add-ons installed. CarPlay Ultra and EV Routing are separate NEMESIS packages; their switches show here once they are installed.</string>
