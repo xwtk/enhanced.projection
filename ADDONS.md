@@ -39,11 +39,15 @@ static boolean in a class the add-on adds, set in its `<clinit>` (`projection.tu
 `epp/Gate.tbt()Z` is one, built from `native/gate/Gate.java`), and a call to it first in each method
 the switch turns off. Each app has its own copy of the class, so name it after the add-on.
 
+A switch with `choices` stores the chosen one's index instead (`tbt_units=2`: the third choice); its
+code treats `0`, an index it does not know and a missing line as the first choice (`epp/Gate.units(I)I`).
+EPP 4.0 shows such a switch as a checkbox that stores `0` or `1`.
+
 ## /data/nemesis/epp
 
 | Path | Who writes it | What it holds |
 |------|---------------|---------------|
-| `settings` | The EPP app (root) | `key=0|1` per line. A missing key means the switch's default. Readable by every app. |
+| `settings` | The EPP app (root) | `key=0|1` per line (`key=<index>` for a switch with choices). A missing key means the switch's default. Readable by every app. |
 | `switches/<key>` | EPP's and each add-on's postinstall | One file per switch (below). |
 | `state/<name>` | The add-on's code in the app it loads in (uid system) | What it did, for the Status tab (below). |
 | `logs/` | EPP's logger service | Recorded log segments (`seg-NNNNNN.log`, older ones gzipped). |
@@ -57,7 +61,8 @@ the switch turns off. Each app has its own copy of the class, so name it after t
 |-----|----------|---------|
 | `name` | Yes | The switch's label, in Title Case (small words lowercase): `CarPlay Ultra`. |
 | `summary` | No | One sentence under it, in sentence case. |
-| `default` | No | `1` or `0` (the default) while the settings file has no line for the key. |
+| `default` | No | `1` or `0` (the default) while the settings file has no line for the key; with `choices`, the index of one. |
+| `choices` | No | Labels separated by `\|`: `Follow the Car\|Kilometres\|Miles`. The row shows the chosen one and opens a list instead of a checkbox (EPP 4.1). |
 | `package` | Yes | The add-on's package id. EPP's own switches say `enhanced.projection`. |
 | `applies` | No | When a change takes effect: `now`, `connect` (the next phone connection) or `restart` (the default, the next head unit start). The app says so after a change. |
 | `state` | No | The name of the add-on's file in `state/`. The Status tab shows what it says. |

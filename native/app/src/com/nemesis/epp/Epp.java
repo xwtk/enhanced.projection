@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * EPP's settings and logs. /data/nemesis/epp/settings holds one key=0|1 per line, readable by every
+ * EPP's settings and logs. /data/nemesis/epp/settings holds one key=0|1 (a choice switch: key=index) per line, readable by every
  * app the feature packages and add-ons patch, written as root through `nemesis root -c`. Which keys
  * there are comes from /data/nemesis/epp/switches (each installed feature package's and add-on's). The
  * logger service writes /data/nemesis/epp/logs.
@@ -34,11 +34,19 @@ final class Epp {
 
     /**
      * A switch a feature package or an add-on registered: /data/nemesis/epp/switches/<key>, key=value lines (ADDONS.md).
-     * The app shows one row per file; the setting itself is <key>=0|1 in the settings file.
+     * The app shows one row per file; the setting itself is <key>=0|1 in the settings file, or the index of
+     * one of its choices when it has choices.
      */
     static final class Switch implements Comparable<Switch> {
         String key, name, summary, pkg = "", applies = "restart", state, loadsIn, status, logTags = "", logMatch;
-        boolean def;
+        String def = "0";
+        String[] choices;
+
+        /** the label of a choice switch's value (its first choice for one out of range) */
+        String label(String v) {
+            int i = v.length() < 3 ? Integer.parseInt(v) : 0;
+            return choices[i < choices.length ? i : 0];
+        }
 
         /** EPP's own switches come first, then the add-ons by name */
         boolean own() {
@@ -57,6 +65,10 @@ final class Epp {
         if (preview()) {
             out.add(sw("tbt", "Turn-by-Turn Navigation Projection", "Directions from CarPlay and Android Auto on the cluster and the HUD.",
                     "1", "projection.turn-by-turn", "restart", null, null, null, null));
+            Switch u = sw("tbt_units", "Turn-by-Turn Navigation Units", "Distances on the cluster and the HUD.",
+                    "0", "projection.turn-by-turn", "restart", null, null, null, null);
+            u.choices = new String[]{"Follow the Car", "Kilometres", "Miles"};
+            out.add(u);
             out.add(sw("ev_routing", "EV Routing", "Battery level, range and charging stops in Apple Maps.",
                     "1", "projection.ev-routing", "restart", "egmp-carplay-ev-routing", "Iap2", "CarPlayEV", null));
             out.add(sw("carplay_ultra", "CarPlay Ultra", "Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later."
@@ -80,7 +92,7 @@ final class Epp {
         w.key = key;
         w.name = name;
         w.summary = sum;
-        w.def = "1".equals(def);
+        w.def = def;
         w.pkg = pkg;
         w.applies = applies;
         w.state = state;
@@ -102,7 +114,8 @@ final class Epp {
             String k = l.substring(0, eq).trim(), v = l.substring(eq + 1).trim();
             if (k.equals("name")) w.name = v;
             else if (k.equals("summary")) w.summary = v;
-            else if (k.equals("default")) w.def = "1".equals(v);
+            else if (k.equals("default")) w.def = value(v);
+            else if (k.equals("choices")) w.choices = v.length() == 0 ? null : v.split("\\|");
             else if (k.equals("package")) w.pkg = v;
             else if (k.equals("applies")) w.applies = v;
             else if (k.equals("state")) w.state = v.length() == 0 ? null : v;
@@ -113,6 +126,7 @@ final class Epp {
             else if (k.equals("credit")) credit = v.length() == 0 ? null : v;
         }
         if (w.name == null || w.name.length() == 0) return null;
+        if (w.choices == null && !"1".equals(w.def)) w.def = "0";
         if (w.summary == null) w.summary = "";
         if (credit != null) w.summary = w.summary.length() == 0 ? credit : w.summary + "\n" + credit;
         return w;
@@ -137,23 +151,33 @@ final class Epp {
      * The settings: each switch's default, then what the file says. Keys of switches not registered now
      * (an add-on removed, or not installed yet) are kept, so its setting comes back with it.
      */
-    static Map<String, Boolean> read(Context c, List<Switch> sw) {
-        Map<String, Boolean> m = new LinkedHashMap<String, Boolean>();
-        m.put(LOGGING, false);
+    static Map<String, String> read(Context c, List<Switch> sw) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put(LOGGING, "0");
         for (Switch w : sw) m.put(w.key, w.def);
         String text = readText(settingsFile(c));
         for (String l : text.split("\n")) {
             int eq = l.indexOf('=');
             String k = eq > 0 ? l.substring(0, eq).trim() : "";
-            if (k.matches("[a-z0-9_]+")) m.put(k, "1".equals(l.substring(eq + 1).trim()));
+            if (k.matches("[a-z0-9_]+")) m.put(k, value(l.substring(eq + 1).trim()));
         }
         return m;
     }
 
+    /** a setting as the file keeps it: a small number (it goes into a root shell command), else 0 */
+    static String value(String v) {
+        return v.matches("[0-9]{1,2}") ? v : "0";
+    }
+
+    /** a 0|1 switch's state */
+    static boolean on(Map<String, String> m, String key) {
+        return "1".equals(m.get(key));
+    }
+
     /** Saves every key (so the file always has all of them, each switch's default included). True when saved. */
-    static boolean write(Context c, Map<String, Boolean> m) {
+    static boolean write(Context c, Map<String, String> m) {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, Boolean> e : m.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue() ? "1" : "0").append('\n');
+        for (Map.Entry<String, String> e : m.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         if (preview()) {
             try {
                 File f = settingsFile(c);
@@ -168,8 +192,8 @@ final class Epp {
         }
         // the unit's shell has no printf: one echo per line, then an atomic rename
         StringBuilder cmd = new StringBuilder("mkdir -p " + DIR + " && chmod 755 " + DIR + " && rm -f " + SETTINGS + ".tmp");
-        for (Map.Entry<String, Boolean> e : m.entrySet())
-            cmd.append(" && echo ").append(e.getKey()).append('=').append(e.getValue() ? "1" : "0").append(" >> ").append(SETTINGS).append(".tmp");
+        for (Map.Entry<String, String> e : m.entrySet())
+            cmd.append(" && echo ").append(e.getKey()).append('=').append(value(e.getValue())).append(" >> ").append(SETTINGS).append(".tmp");
         cmd.append(" && chmod 644 ").append(SETTINGS).append(".tmp && mv ").append(SETTINGS).append(".tmp ").append(SETTINGS);
         return root(cmd.toString()) == 0;
     }
