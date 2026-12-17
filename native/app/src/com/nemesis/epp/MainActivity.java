@@ -2,11 +2,14 @@ package com.nemesis.epp;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -141,8 +144,19 @@ public class MainActivity extends Activity {
         LinearLayout f = (LinearLayout) findViewById(R.id.features), l = (LinearLayout) findViewById(R.id.logging);
         f.removeAllViews();
         l.removeAllViews();
-        // one per installed feature package and add-on (/data/nemesis/epp/switches)
-        for (Epp.Switch w : switches) addRow(f, w.key, w.name, w.summary, w.applies, w);
+        // ui=scale on both phones becomes one Custom Scaling row. One side alone stays a choice list.
+        Epp.Switch apple = null, android = null;
+        for (Epp.Switch w : switches) {
+            if (!"scale".equals(w.ui) || w.choices == null) continue;
+            if ("apple".equals(w.role)) apple = w;
+            else if ("android".equals(w.role)) android = w;
+        }
+        boolean scale = apple != null && android != null;
+        for (Epp.Switch w : switches) {
+            if (scale && "scale".equals(w.ui)) continue;
+            addRow(f, w.key, w.name, w.summary, w.applies, w);
+        }
+        if (scale) addScaleRow(f, apple, android);
         if (switches.isEmpty()) {
             TextView none = (TextView) LayoutInflater.from(this).inflate(R.layout.row_note, f, false);
             none.setText(R.string.no_switches);
@@ -174,6 +188,179 @@ public class MainActivity extends Activity {
             }
         });
         into.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** One row for both phones. Global uses scale_global; each phone keeps its own index. */
+    private void addScaleRow(LinearLayout into, final Epp.Switch apple, final Epp.Switch aa) {
+        View row = LayoutInflater.from(this).inflate(R.layout.row_toggle, into, false);
+        ((TextView) row.findViewById(R.id.row_title)).setText(R.string.scale_title);
+        ((TextView) row.findViewById(R.id.row_summary)).setText(R.string.scale_sum);
+        row.findViewById(R.id.row_check).setVisibility(View.GONE);
+        final TextView value = (TextView) row.findViewById(R.id.row_value);
+        value.setVisibility(View.VISIBLE);
+        value.setGravity(Gravity.RIGHT);
+        value.setText(scaleText(apple, aa));
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (!busy) openScale(apple, aa, value);
+            }
+        });
+        into.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    /** The phones use scale_global only for mode 0 with that line present. Anything else is each phone. */
+    private boolean scaleGlobal() {
+        return "0".equals(settings.get("scale_mode")) && settings.get("scale_global") != null;
+    }
+
+    private String scaleText(Epp.Switch apple, Epp.Switch aa) {
+        if (!scaleGlobal())
+            return getString(R.string.scale_android) + " " + aa.choices[step(settings.get(aa.key), aa)]
+                    + "\n" + getString(R.string.scale_apple) + " " + apple.choices[step(settings.get(apple.key), apple)];
+        return apple.choices[step(settings.get("scale_global"), apple)];
+    }
+
+    /** a choice index, or the switch's default when the saved one is missing or out of range */
+    private static int step(String v, Epp.Switch w) {
+        int n = w.choices.length, d = w.def.matches("[0-9]+") ? Integer.parseInt(w.def) : 0;
+        if (d < 0 || d >= n) d = 0;
+        if (v != null && v.matches("[0-9]+")) {
+            int i = Integer.parseInt(v);
+            if (i >= 0 && i < n) return i;
+        }
+        return d;
+    }
+
+    private void openScale(final Epp.Switch apple, final Epp.Switch aa, final TextView value) {
+        final Dialog d = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+        final View root = LayoutInflater.from(this).inflate(R.layout.dialog_scale, null);
+        d.setContentView(root);
+        Window window = d.getWindow();
+        if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        View card = root.findViewById(R.id.scale_card);
+        float density = getResources().getDisplayMetrics().density;
+        int width = Math.min(Math.round(860 * density), getResources().getDisplayMetrics().widthPixels - Math.round(32 * density));
+        card.getLayoutParams().width = width;
+        final boolean[] global = {scaleGlobal()};
+        final int[] g = {step(settings.get("scale_global"), apple)};
+        final int[] a = {step(settings.get(aa.key), aa)};
+        final int[] p = {step(settings.get(apple.key), apple)};
+        final Button bGlobal = (Button) root.findViewById(R.id.scale_global);
+        final Button bEach = (Button) root.findViewById(R.id.scale_each);
+        final TextView labA = (TextView) root.findViewById(R.id.scale_lab_a);
+        final TextView labP = (TextView) root.findViewById(R.id.scale_lab_p);
+        final ScaleBar barA = (ScaleBar) root.findViewById(R.id.scale_bar_a);
+        final ScaleBar barP = (ScaleBar) root.findViewById(R.id.scale_bar_p);
+        final Runnable paint = new Runnable() {
+            public void run() {
+                mark(bGlobal, global[0]);
+                mark(bEach, !global[0]);
+                labA.setText(global[0] ? getString(R.string.scale_both) : getString(R.string.scale_android));
+                labP.setVisibility(global[0] ? View.GONE : View.VISIBLE);
+                barP.setVisibility(global[0] ? View.GONE : View.VISIBLE);
+                barA.setStops(apple.choices, global[0] ? g[0] : a[0]);
+                barP.setStops(apple.choices, p[0]);
+            }
+        };
+        bGlobal.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                global[0] = true;
+                paint.run();
+            }
+        });
+        bEach.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                global[0] = false;
+                paint.run();
+            }
+        });
+        barA.setListener(new ScaleBar.Listener() {
+            public void onPick(int i) {
+                if (global[0]) g[0] = i;
+                else a[0] = i;
+            }
+        });
+        barP.setListener(new ScaleBar.Listener() {
+            public void onPick(int i) {
+                p[0] = i;
+            }
+        });
+        root.findViewById(R.id.scale_done).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                d.dismiss();
+                commitScale(apple, aa, value, global[0], g[0], a[0], p[0]);
+            }
+        });
+        paint.run();
+        d.show();
+    }
+
+    private static void mark(Button b, boolean on) {
+        b.setBackgroundResource(on ? R.drawable.co_bt_title : R.drawable.co_btn_title_bg_disable);
+        b.setTextColor(on ? 0xFFB6C1C8 : 0x59B6C1C8);
+    }
+
+    private void commitScale(final Epp.Switch apple, final Epp.Switch aa, final TextView value,
+            boolean nowGlobal, int nowG, int nowA, int nowP) {
+        final boolean wasGlobal = scaleGlobal();
+        final int wasCar = wasGlobal ? step(settings.get("scale_global"), apple) : step(settings.get(apple.key), apple);
+        final int wasAa = wasGlobal ? step(settings.get("scale_global"), apple) : step(settings.get(aa.key), aa);
+        final int nowCar = nowGlobal ? nowG : nowP;
+        final int nowAa = nowGlobal ? nowG : nowA;
+        final String oldMode = settings.get("scale_mode"), oldG = settings.get("scale_global");
+        final String oldP = settings.get(apple.key), oldA = settings.get(aa.key);
+        settings.put("scale_mode", nowGlobal ? "0" : "1");
+        settings.put("scale_global", String.valueOf(nowG));
+        settings.put(apple.key, String.valueOf(nowP));
+        settings.put(aa.key, String.valueOf(nowA));
+        value.setText(scaleText(apple, aa));
+        busy = true;
+        new Thread(new Runnable() {
+            public void run() {
+                final boolean saved = Epp.write(MainActivity.this, settings);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        busy = false;
+                        if (!saved) {
+                            restore(apple.key, oldP);
+                            restore(aa.key, oldA);
+                            restore("scale_mode", oldMode);
+                            restore("scale_global", oldG);
+                            value.setText(scaleText(apple, aa));
+                            toast(getString(R.string.failed));
+                            return;
+                        }
+                        if (nowCar != wasCar || nowAa != wasAa) askScaleRestart(nowCar != wasCar, nowAa != wasAa);
+                    }
+                });
+            }
+        }).start();
+    }
+
+    private void restore(String key, String old) {
+        if (old == null) settings.remove(key);
+        else settings.put(key, old);
+    }
+
+    /** The picture is cached until that process starts again. Stop only the one whose size changed. */
+    private void askScaleRestart(final boolean car, final boolean aa) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.scale_restart_title)
+                .setMessage(R.string.scale_restart_msg)
+                .setPositiveButton(R.string.restart_now, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface dialog, int which) {
+                        new Thread(new Runnable() {
+                            public void run() {
+                                String cmd = "";
+                                if (car) cmd = "am force-stop com.daudio.app.dipo";
+                                if (aa) cmd += (cmd.length() == 0 ? "" : " && ") + "am force-stop com.google.android.projection.sink";
+                                Epp.root(cmd);
+                            }
+                        }).start();
+                    }
+                })
+                .setNegativeButton(R.string.later, null)
+                .show();
     }
 
     private static int icon(String v) {

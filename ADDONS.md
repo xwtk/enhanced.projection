@@ -63,6 +63,7 @@ EPP 4.0 shows such a switch as a checkbox that stores `0` or `1`.
 | `summary` | No | One sentence under it, in sentence case. |
 | `default` | No | `1` or `0` (the default) while the settings file has no line for the key; with `choices`, the index of one. |
 | `choices` | No | Labels separated by `\|`: `Follow the Car\|Kilometres\|Miles`. The row shows the chosen one and opens a list instead of a checkbox (EPP 4.1). |
+| `ui` | No | `scale` with `role=apple` and `role=android` on two switches. EPP 4.1.1 draws them as one Custom Scaling row. `scale_mode=0` uses `scale_global` for both; `scale_mode=1` uses each switch's own index. An older EPP ignores `ui` and shows the two choice lists. |
 | `package` | Yes | The add-on's package id. EPP's own switches say `enhanced.projection`. |
 | `applies` | No | When a change takes effect: `now`, `connect` (the next phone connection) or `restart` (the default, the next head unit start). The app says so after a change. |
 | `state` | No | The name of the add-on's file in `state/`. The Status tab shows what it says. |
