@@ -1,6 +1,7 @@
 #!/system/bin/sh
 # Enhanced Phone Projection: what the EPP app's Status tab needs root for, one "key value..." per line.
-#   pkg <id> <version>          EPP, Enable Wireless Features, the feature packages and each add-on with a switch
+#   pkg <id> <version> <name>   EPP, Enable Wireless Features, the feature packages and each add-on with a switch
+#   safe 1                      LivePatch is in safe mode: nothing is in use, also after a restart
 #   lp <target> <state>         LivePatch: mounted/farmed (in use) or unmounted (after the next reboot)
 #   svc <name> <state>          those packages' services
 #   sw <key> <level> <Label>|<value>   what a switch's status= tool prints (ADDONS.md), level ok|warn|bad|off
@@ -16,12 +17,14 @@ for f in $S/*; do
     done < "$f"
 done
 for p in $pkgs; do
-    v=-
-    while IFS='=' read -r k x; do [ "$k" = package-version ] && v=$x; done < /data/nemesis/apps/$p/NEMESIS.data
-    print -r -- "pkg $p $v"
+    v=- n=
+    while IFS='=' read -r k x; do
+        case $k in package-version) v=$x ;; name) n=$x ;; '['*) [ "$k" = '[nemesis]' ] || break ;; esac
+    done < /data/nemesis/apps/$p/NEMESIS.data
+    print -r -- "pkg $p $v $n"
 done 2>/dev/null
 $N livepatch status 2>/dev/null | while read -r t s; do
-    case $t in /system/*) print -r -- "lp $t $s" ;; esac
+    case "$t $s" in /system/*) print -r -- "lp $t $s" ;; wrapper=*' safe=1') print -r -- "safe 1" ;; esac
 done
 $N service list 2>/dev/null | while IFS='|' read -r n m s pid; do
     for p in $pkgs; do

@@ -40,7 +40,7 @@ def main():
             want = "".join("some_switch_name_%d=%d\n" % (i, i % 7) for i in range(n))
             got = (home / "settings").read_text()
             assert got == want, (n, got)
-            assert not (home / "settings.tmp").exists()
+            assert not list(home.glob("settings.tmp*"))
     print("ok   settings save: 1..60 settings, every root command within 768 bytes")
 
 

@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
+import android.os.FileObserver;
+import android.os.Handler;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -31,6 +33,17 @@ public class MainActivity extends Activity {
     private Map<String, String> settings;
     private java.util.List<Epp.Switch> switches;
     private volatile boolean busy;
+    /** an export or a delete is running, never both; it outlives the screen that started it, and `shown` is the one to tell */
+    private static boolean copying, deleting;
+    private static MainActivity shown;
+    /** the logger starts, gzips and deletes segments while the screen is open */
+    private FileObserver segments;
+    private final Handler h = new Handler();
+    private final Runnable recount = new Runnable() {
+        public void run() {
+            showLogStatus();
+        }
+    };
     private StatusPane status;
     private LogPane logs;
     private int tab = -1;
@@ -38,6 +51,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        shown = this;
         setContentView(R.layout.activity_main);
         findViewById(R.id.btn_close).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -52,7 +66,7 @@ public class MainActivity extends Activity {
         });
         ((Button) findViewById(R.id.btn_delete)).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                deleteLogs();
+                askDelete();
             }
         });
         status = new StatusPane(this);
@@ -66,6 +80,12 @@ public class MainActivity extends Activity {
         tabButton(R.id.tab_status, STATUS);
         tabButton(R.id.tab_logs, LOGS);
         if (Epp.preview()) previewLog();
+        segments = new FileObserver(Epp.logsDir(this).getPath(), FileObserver.CREATE | FileObserver.DELETE) {
+            public void onEvent(int event, String path) { // once for a burst, such as Delete Logs
+                h.removeCallbacks(recount);
+                h.postDelayed(recount, 300);
+            }
+        };
     }
 
     private void tabButton(int id, final int which) {
@@ -105,7 +125,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        segments.stopWatching();
         logs.show(false);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (shown == this) shown = null;
+        super.onDestroy();
     }
 
     /** a short sample segment, so the Logs tab has something to show on an emulator */
@@ -139,8 +166,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        switches = Epp.switches(this);
-        settings = Epp.read(this, switches);
+        if (!busy) { // while a change is being saved the file is behind this screen
+            switches = Epp.switches(this);
+            settings = Epp.read(this, switches);
+        }
+        segments.startWatching();
+        showRows();
+        showLogStatus();
+        showTab(tab < 0 ? savedTab() : tab);
+    }
+
+    /** the Settings tab's rows, from settings */
+    private void showRows() {
         LinearLayout f = (LinearLayout) findViewById(R.id.features), l = (LinearLayout) findViewById(R.id.logging);
         f.removeAllViews();
         l.removeAllViews();
@@ -163,8 +200,6 @@ public class MainActivity extends Activity {
             f.addView(none);
         }
         addRow(l, Epp.LOGGING, getString(R.string.logging_switch), getString(R.string.logging_sum), "now", null);
-        showLogStatus();
-        showTab(tab < 0 ? savedTab() : tab);
     }
 
     /** a checkbox row, or for a switch with choices (w.choices) a row showing its choice that opens a list */
@@ -326,7 +361,7 @@ public class MainActivity extends Activity {
                             restore(aa.key, oldA);
                             restore("scale_mode", oldMode);
                             restore("scale_global", oldG);
-                            value.setText(scaleText(apple, aa));
+                            showRows();
                             toast(getString(R.string.failed));
                             return;
                         }
@@ -350,11 +385,7 @@ public class MainActivity extends Activity {
     private void toggle(String key, String title, String applies, final ImageView check) {
         final String old = settings.get(key), want = "1".equals(old) ? "0" : "1";
         check.setImageResource(icon(want));
-        save(key, old, want, title, applies, new Runnable() {
-            public void run() {
-                check.setImageResource(icon(old));
-            }
-        });
+        save(key, old, want, title, applies);
     }
 
     private void choose(final Epp.Switch w, final TextView value) {
@@ -367,24 +398,19 @@ public class MainActivity extends Activity {
                         d.dismiss();
                         if (which == cur || busy) return;
                         value.setText(w.choices[which]);
-                        save(w.key, old, String.valueOf(which), w.name, w.applies, new Runnable() {
-                            public void run() {
-                                value.setText(w.label(old));
-                            }
-                        });
+                        save(w.key, old, String.valueOf(which), w.name, w.applies);
                     }
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
-    /** writes the setting off the UI thread; undo puts the row back when it could not be saved */
-    private void save(final String key, final String old, final String want, final String title, final String applies,
-            final Runnable undo) {
+    /** writes the setting off the UI thread; the rows go back when it could not be saved (they may be new ones by then) */
+    private void save(final String key, final String old, final String want, final String title, final String applies) {
         busy = true;
+        settings.put(key, want);
         new Thread(new Runnable() {
             public void run() {
-                settings.put(key, want);
                 boolean ok = Epp.write(MainActivity.this, settings);
                 if (ok && Epp.LOGGING.equals(key)) ok = Epp.setLogging("1".equals(want));
                 final boolean saved = ok;
@@ -393,7 +419,7 @@ public class MainActivity extends Activity {
                         busy = false;
                         if (!saved) {
                             settings.put(key, old);
-                            undo.run();
+                            showRows();
                             toast(getString(R.string.failed));
                             return;
                         }
@@ -409,6 +435,7 @@ public class MainActivity extends Activity {
 
     /** A switch is read once, when the app it changes starts: offer the restart now. */
     private void askRestart(String title) {
+        if (isFinishing() || isDestroyed()) return; // closed while the change was being saved
         new AlertDialog.Builder(this)
                 .setTitle(R.string.restart_title)
                 .setMessage(getString(R.string.restart_msg, title))
@@ -425,28 +452,48 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    /** The line under Record Logs and its two buttons. The files are counted off the UI thread: there can be hundreds. */
     private void showLogStatus() {
-        File[] files = Epp.logsDir(this).listFiles();
-        long size = 0, newest = 0;
-        int n = 0;
-        if (files != null)
-            for (File x : files) {
-                if (!x.getName().startsWith("seg-")) continue;
-                n++;
-                size += x.length();
-                newest = Math.max(newest, x.lastModified());
+        if (copying || deleting) {
+            logStatus(getString(copying ? R.string.exporting : R.string.deleting), false);
+            return;
+        }
+        new Thread(new Runnable() {
+            public void run() {
+                File[] files = Epp.logsDir(MainActivity.this).listFiles();
+                long size = 0, newest = 0;
+                int n = 0;
+                if (files != null)
+                    for (File x : files) {
+                        if (!x.getName().startsWith("seg-")) continue;
+                        n++;
+                        size += x.length();
+                        newest = Math.max(newest, x.lastModified());
+                    }
+                final boolean any = n > 0;
+                final String text = !any ? getString(R.string.logs_none)
+                        : getResources().getQuantityString(R.plurals.logs_size, n, mb(size), n,
+                                new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(new Date(newest)));
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (!copying && !deleting) logStatus(text, any);
+                    }
+                });
             }
-        TextView t = (TextView) findViewById(R.id.log_status);
-        t.setText(n == 0 ? getString(R.string.logs_none)
-                : getResources().getQuantityString(R.plurals.logs_size, n, mb(size), n,
-                        new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(new Date(newest))));
-        findViewById(R.id.btn_export).setEnabled(n > 0);
-        findViewById(R.id.btn_delete).setEnabled(n > 0);
+        }).start();
     }
 
+    private void logStatus(String text, boolean buttons) {
+        ((TextView) findViewById(R.id.log_status)).setText(text);
+        findViewById(R.id.btn_export).setEnabled(buttons);
+        findViewById(R.id.btn_delete).setEnabled(buttons);
+    }
+
+    /** Copies the logs in the background; the switches stay usable meanwhile. */
     private void exportLogs() {
-        if (busy) return;
-        busy = true;
+        if (copying || deleting) return;
+        copying = true;
+        showLogStatus();
         new Thread(new Runnable() {
             public void run() {
                 final boolean usb = Epp.usb() != null;
@@ -454,26 +501,41 @@ public class MainActivity extends Activity {
                         new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date())) : null;
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        busy = false;
+                        copying = false;
                         toast(!usb ? getString(R.string.no_usb)
                                 : name == null ? getString(R.string.export_failed) : getString(R.string.exported, name));
+                        if (shown != null) shown.showLogStatus();
                     }
                 });
             }
         }).start();
     }
 
-    private void deleteLogs() {
+    private void askDelete() {
         if (busy) return;
-        busy = true;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.delete_title)
+                .setMessage(R.string.delete_msg)
+                .setPositiveButton(R.string.delete, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        deleteLogs();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void deleteLogs() {
+        busy = deleting = true;
+        showLogStatus();
         new Thread(new Runnable() {
             public void run() {
-                Epp.deleteLogs(MainActivity.this, Epp.on(settings, Epp.LOGGING));
+                final boolean ok = Epp.deleteLogs(MainActivity.this, Epp.on(settings, Epp.LOGGING));
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        busy = false;
-                        toast(getString(R.string.deleted));
-                        showLogStatus();
+                        busy = deleting = false;
+                        toast(getString(ok ? R.string.deleted : R.string.delete_failed));
+                        if (shown != null) shown.showLogStatus();
                     }
                 });
             }
