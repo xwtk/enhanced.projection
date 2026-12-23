@@ -48,12 +48,14 @@ final class StatusPane {
         /** what each switch's status tool said, by key */
         final Map<String, List<Row>> extra = new HashMap<String, List<Row>>();
         final Map<String, String> pkg = new HashMap<String, String>();
-        final Map<String, String> lp = new HashMap<String, String>();
+        final Map<String, String> pkgName = new HashMap<String, String>();
+        /** by the target's whole path: two may share a file name */
+        final Map<String, String> lp = new java.util.TreeMap<String, String>();
         final Map<String, String> svc = new HashMap<String, String>();
         final Map<String, Integer> pids = new HashMap<String, Integer>();
         Boolean apUp;
         String wifiProp, btProp, appVersion;
-        boolean rootOk;
+        boolean rootOk, safe;
         long logBytes;
         int logFiles;
     }
@@ -117,8 +119,11 @@ final class StatusPane {
     static void parseTool(Snapshot s, String out) {
         for (String l : out.split("\n")) {
             String[] w = l.trim().split("\\s+");
-            if (w.length >= 3 && "pkg".equals(w[0])) s.pkg.put(w[1], w[2]);
-            else if (w.length >= 3 && "lp".equals(w[0])) s.lp.put(w[1].substring(w[1].lastIndexOf('/') + 1), w[2]);
+            if (w.length >= 3 && "pkg".equals(w[0])) {
+                s.pkg.put(w[1], w[2]);
+                if (w.length > 3) s.pkgName.put(w[1], l.trim().split("\\s+", 4)[3].replace("\"", ""));
+            } else if (w.length >= 2 && "safe".equals(w[0])) s.safe = "1".equals(w[1]);
+            else if (w.length >= 3 && "lp".equals(w[0])) s.lp.put(w[1], w[2]);
             else if (w.length >= 3 && "svc".equals(w[0])) s.svc.put(w[1], w[2]);
             else if (w.length >= 4 && "sw".equals(w[0])) { // sw <key> <ok|warn|bad|off> <Label>|<value>
                 String rest = l.trim().split("\\s+", 4)[3];
@@ -213,8 +218,8 @@ final class StatusPane {
         y.removeAllViews();
         List<Row> r = new ArrayList<Row>();
         for (Epp.Switch w : s.switches) {
-            String v = s.settings.get(w.key);
-            boolean on = w.choices != null ? !"0".equals(v) : "1".equals(v);
+            String v = value(s, w);
+            boolean on = on(s, w);
             section(f, w.name);
             r.clear();
             r.add(new Row(t(R.string.st_switch), w.choices != null ? w.label(v) : on ? "On" : "Off", on ? OK : OFF));
@@ -230,7 +235,7 @@ final class StatusPane {
         r.clear();
         r.add(new Row(t(R.string.st_switch), logging ? "On" : "Off", logging ? OK : OFF));
         String lsvc = s.svc.get("enhanced.projection/logger");
-        if (lsvc != null) r.add(new Row(t(R.string.st_service), cap(lsvc) + ".", "running".equals(lsvc) ? OK : WARN));
+        if (lsvc != null) r.add(new Row(t(R.string.st_service), cap(lsvc) + ".", level(lsvc, logging)));
         r.add(new Row(t(R.string.st_logs), s.logFiles == 0 ? "None recorded."
                 : String.format(Locale.US, s.logFiles == 1 ? "%s in %d file." : "%s in %d files.", mb(s.logBytes), s.logFiles), OFF));
         rows(f, r);
@@ -254,8 +259,8 @@ final class StatusPane {
         else {
             int in = 0, pending = 0;
             StringBuilder later = new StringBuilder();
-            for (Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.lp).entrySet()) {
-                String tg = e.getKey(), st = e.getValue();
+            for (Map.Entry<String, String> e : s.lp.entrySet()) {
+                String tg = e.getKey().substring(e.getKey().lastIndexOf('/') + 1), st = e.getValue();
                 if ("mounted".equals(st) || "farmed".equals(st)) in++;
                 else {
                     pending++;
@@ -263,7 +268,8 @@ final class StatusPane {
                 }
             }
             r.add(new Row("In Use", in + " of " + (in + pending) + ".", pending == 0 && in > 0 ? OK : in == 0 ? BAD : WARN));
-            if (pending > 0) r.add(new Row("After Restart", later + ".", WARN));
+            if (s.safe) r.add(new Row("Safe Mode", "On. The patches stay off until it is turned off.", BAD));
+            else if (pending > 0) r.add(new Row("After Restart", later + ".", WARN));
         }
         rows(y, r);
 
@@ -272,7 +278,7 @@ final class StatusPane {
         for (Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.svc).entrySet()) {
             String n = e.getKey(), st = e.getValue();
             if (n.equals("enhanced.projection/logger")) continue; // under Logging
-            r.add(new Row(serviceName(s, n), cap(st) + ".", "running".equals(st) ? OK : WARN));
+            r.add(new Row(serviceName(s, n), cap(st) + ".", level(st, wanted(s, n))));
         }
         if (r.isEmpty()) r.add(new Row(t(R.string.st_services), s.rootOk ? "None registered." : "Couldn't ask NEMESIS.", WARN));
         rows(y, r);
@@ -281,22 +287,16 @@ final class StatusPane {
         r.clear();
         r.add(new Row("EPP", (s.pkg.containsKey("enhanced.projection") ? s.pkg.get("enhanced.projection") : "?")
                 + " (app " + s.appVersion + ")", OK));
-        String wp = s.pkg.get("wireless.projection");
-        r.add(new Row("Wireless Features", wp == null || "-".equals(wp) ? "Not installed." : wp, wp == null || "-".equals(wp) ? BAD : OK));
-        java.util.Set<String> shown = new java.util.HashSet<String>();
-        // the feature packages without a switch of their own
-        for (String[] p : new String[][]{{"projection.carplay-aa", "Wireless CarPlay and Improved Android Auto"},
-                {"projection.wifi-recovery", "Phone Projection after Wi-Fi Use"}}) {
-            String v = s.pkg.get(p[0]);
-            boolean none = v == null || "-".equals(v);
-            r.add(new Row(p[1], none ? "Not installed." : v, none ? BAD : OK));
-            shown.add(p[0]);
+        if (!s.rootOk) r.add(new Row(t(R.string.st_packages), "Couldn't ask NEMESIS.", BAD));
+        else {
+            r.add(installed(s, "wireless.projection", "Wireless Features"));
+            r.add(installed(s, "projection.carplay-aa", "Wireless CarPlay and Improved Android Auto"));
+            r.add(installed(s, "projection.wifi-recovery", "Phone Projection after Wi-Fi Use"));
+            // the others, once each: a package can have several switches
+            java.util.Set<String> shown = new java.util.HashSet<String>(java.util.Arrays.asList("projection.carplay-aa", "projection.wifi-recovery"));
+            for (Epp.Switch w : s.switches)
+                if (!w.own() && shown.add(w.pkg)) r.add(installed(s, w.pkg, s.pkgName.containsKey(w.pkg) ? s.pkgName.get(w.pkg) : w.name));
         }
-        for (Epp.Switch w : s.switches)
-            if (!w.own() && shown.add(w.pkg)) {
-                String v = s.pkg.get(w.pkg);
-                r.add(new Row(w.name, v == null || "-".equals(v) ? "?" : v, OK));
-            }
         boolean props = "t".equals(s.wifiProp) && "t".equals(s.btProp);
         r.add(new Row(t(R.string.st_iap2_props), props ? "Wireless CarPlay on." : "wifi=" + s.wifiProp + ", bt=" + s.btProp, props ? OK : WARN));
         rows(y, r);
@@ -308,6 +308,39 @@ final class StatusPane {
     static boolean loaded(Snapshot s, String mod) {
         String v = s.state.get(mod);
         return v != null && v.startsWith("loaded");
+    }
+
+    /** the value a switch's package uses: with Custom Scaling on Global, scale_global for both phones */
+    static String value(Snapshot s, Epp.Switch w) {
+        String g = s.settings.get("scale_global");
+        return "scale".equals(w.ui) && g != null && "0".equals(s.settings.get("scale_mode")) ? g : s.settings.get(w.key);
+    }
+
+    /** a choice is off only when it says so */
+    static boolean on(Snapshot s, Epp.Switch w) {
+        String v = value(s, w);
+        return w.choices != null ? !"Off".equalsIgnoreCase(w.label(v)) : "1".equals(v);
+    }
+
+    /** a service's level: stopped is as it should be while nothing wants it */
+    static int level(String st, boolean wanted) {
+        return "running".equals(st) ? OK : "failed".equals(st) ? BAD : wanted ? WARN : OFF;
+    }
+
+    /** false when every switch of the service's package is off: the service stops itself then */
+    static boolean wanted(Snapshot s, String service) {
+        boolean any = false;
+        for (Epp.Switch w : s.switches)
+            if (service.startsWith(w.pkg + "/")) {
+                if (on(s, w)) return true;
+                any = true;
+            }
+        return !any;
+    }
+
+    static Row installed(Snapshot s, String id, String name) {
+        String v = s.pkg.get(id);
+        return v == null || "-".equals(v) ? new Row(name, "Not installed.", BAD) : new Row(name, v, OK);
     }
 
     /** the mod's state against its switch: they differ until the app restarts */

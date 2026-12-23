@@ -14,7 +14,8 @@ KS=$M/nemesis.keystore
 ALIAS=$(sed -n 's/^ALIAS *:= *//p' $M/Makefile)
 export PASS=$(sed -n 's/^PASS *:= *//p' $M/Makefile)
 rm -rf out && mkdir -p out/gen out/classes out/dex ../../app
-"$BT/aapt" package ${EPP_DEBUG:+--debug-mode} -f -M AndroidManifest.xml -S res -I "$JAR" -F out/res.apk -J out/gen --custom-package com.nemesis.epp
+V=$(sed -n 's/^package-version=//p' ../../NEMESIS.data | tr -d '\r')
+"$BT/aapt" package ${EPP_DEBUG:+--debug-mode} --version-name "$V" -f -M AndroidManifest.xml -S res -I "$JAR" -F out/res.apk -J out/gen --custom-package com.nemesis.epp
 javac --release 8 -nowarn -Xlint:-options -cp "$JAR" -d out/classes $(find out/gen -name R.java) $(find src -name '*.java')
 "$BT/d8" --min-api 19 --lib "$JAR" --release --output out/dex $(find out/classes -name '*.class')
 cp out/res.apk out/unsigned.apk

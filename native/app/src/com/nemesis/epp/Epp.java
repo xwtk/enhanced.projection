@@ -214,7 +214,8 @@ final class Epp {
 
     /** The root commands that save m, each within ROOT_MAX; the last one's rename puts the whole file in place. */
     static List<String> saveCommands(Map<String, String> m) {
-        String tmp = SETTINGS + ".tmp";
+        // a name of its own: a save given up on may still run later, next to this one
+        String tmp = SETTINGS + ".tmp" + System.nanoTime();
         // the unit's shell has no printf: one echo per line
         List<String> steps = new ArrayList<String>();
         for (Map.Entry<String, String> e : m.entrySet())
@@ -248,26 +249,56 @@ final class Epp {
         if (!preview()) root(NEMESIS + " reboot");
     }
 
-    static int root(String cmd) {
-        try {
-            Process p = new ProcessBuilder(NEMESIS, "root", "-c", cmd).redirectErrorStream(true).start();
-            drain(p.getInputStream());
-            return p.waitFor();
-        } catch (Exception e) {
-            return 1;
+    /** how long a root command may take; nemesis itself waits 10 s for its daemon */
+    static final long ROOT_WAIT_MS = 20000;
+
+    /** a root command, run on a thread of its own: the CLI is root's, so one that hangs can't be killed from here */
+    private static final class Root extends Thread {
+        final String cmd;
+        String out;
+        int rc = 1;
+
+        Root(String cmd) {
+            this.cmd = cmd;
         }
+
+        @Override
+        public void run() {
+            try {
+                Process p = new ProcessBuilder(NEMESIS, "root", "-c", cmd).redirectErrorStream(true).start();
+                String s = drain(p.getInputStream());
+                rc = p.waitFor();
+                out = s;
+            } catch (Exception e) {
+                // rc 1, no output
+            }
+        }
+
+        /** true when it ended within ms (0: however long it takes) */
+        boolean done(long ms) {
+            start();
+            try {
+                join(ms);
+            } catch (InterruptedException e) {
+                // not done then
+            }
+            return !isAlive();
+        }
+    }
+
+    static int root(String cmd) {
+        return root(cmd, ROOT_WAIT_MS);
+    }
+
+    private static int root(String cmd, long ms) {
+        Root r = new Root(cmd);
+        return r.done(ms) ? r.rc : 1;
     }
 
     /** Runs cmd as root and returns what it printed, or null. */
     static String rootOut(String cmd) {
-        try {
-            Process p = new ProcessBuilder(NEMESIS, "root", "-c", cmd).redirectErrorStream(true).start();
-            String out = drain(p.getInputStream());
-            p.waitFor();
-            return out;
-        } catch (Exception e) {
-            return null;
-        }
+        Root r = new Root(cmd);
+        return r.done(ROOT_WAIT_MS) ? r.out : null;
     }
 
     /** /data/nemesis/epp/state/<name> (what Iap2 and DiPO have loaded), trimmed, or null. */
@@ -325,19 +356,29 @@ final class Epp {
         File usb = usb();
         if (usb == null) return null;
         String name = "EPP-logs-" + stamp, dst = usb.getPath() + "/" + name;
-        String cmd = "mkdir -p " + dst + " && for f in " + logsDir(c).getPath() + "/*; do [ -f \"$f\" ] && cp \"$f\" " + dst + "/ ; done; sync";
-        return root(cmd) == 0 && new File(dst).isDirectory() ? name : null;
+        return root(exportCommand(logsDir(c).getPath(), dst), 0) == 0 && new File(dst).isDirectory() ? name : null;
     }
+
+    /** Fails when a file could not be copied. A segment the logger gzips meanwhile is copied as its .gz. */
+    static String exportCommand(String logs, String dst) {
+        return "mkdir -p " + dst + " && { r=0; for f in " + logs + "/*; do [ -f \"$f\" ] || f=$f.gz; [ -f \"$f\" ] || continue; cp \"$f\" "
+                + dst + "/ || cp \"$f.gz\" " + dst + "/ || r=1; done; sync; [ $r = 0 ]; }";
+    }
+
+    /** goes up when the logs are deleted: the logger then numbers its files from 1 again */
+    static volatile int deletions;
 
     /** Deletes the logs; a running logger starts a fresh file. */
     static boolean deleteLogs(Context c, boolean loggingOn) {
         if (preview()) {
             File[] f = logsDir(c).listFiles();
             if (f != null) for (File x : f) x.delete();
+            deletions++;
             return true;
         }
         if (loggingOn) stopLogger();
         int r = root("rm -f " + LOGS + "/seg-* " + LOGS + "/seq");
+        deletions++;
         if (loggingOn) root(NEMESIS + " service start " + SERVICE);
         return r == 0;
     }

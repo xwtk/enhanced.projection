@@ -7,6 +7,7 @@
 D=/data/nemesis/epp
 umask 022
 mkdir -p $D/switches $D/logs $D/state || exit 1
+rm -f $D/settings.tmp*   # a save the app gave up on
 [ -s $D/settings ] || print -r -- "logging=0" > $D/settings
 chown 0:0 $D $D/switches $D/logs $D/settings
 chmod 755 /data/nemesis $D $D/switches $D/logs

@@ -11,8 +11,13 @@
     <string name="delete">Delete Logs</string>
     <string name="exported">Logs exported to %s on the USB drive.</string>
     <string name="no_usb">Insert a USB drive first.</string>
-    <string name="export_failed">The logs could not be copied to the USB drive.</string>
+    <string name="export_failed">Not all of the logs could be copied. The USB drive may be full.</string>
+    <string name="exporting">Copying the logs to the USB drive…</string>
+    <string name="delete_title">Delete the Recorded Logs?</string>
+    <string name="delete_msg">They are removed from the head unit and can\'t be brought back.</string>
+    <string name="deleting">Deleting the logs…</string>
     <string name="deleted">Logs deleted.</string>
+    <string name="delete_failed">The logs could not be deleted.</string>
     <string name="restart_title">Restart the Head Unit?</string>
     <string name="restart_msg">%s changes when the head unit restarts. Restart it now, or the change waits for the next start.</string>
     <string name="restart_now">Restart Now</string>
@@ -46,6 +51,7 @@
     <string name="f_errors">Errors</string>
     <string name="follow">Follow</string>
     <string name="note_none_recorded">No logs recorded. Turn on Record Logs in Settings, or look at Live.</string>
+    <string name="note_loading">Reading the log…</string>
     <string name="note_nothing">Nothing matches this filter yet.</string>
     <string name="note_unreadable">The log could not be read.</string>
     <!-- Status: section titles and labels -->
@@ -72,7 +78,7 @@
         <item quantity="other">The head unit\'s log as it is now: the newest %d lines that match.</item>
     </plurals>
     <plurals name="note_recorded">
-        <item quantity="one">%1$s: the newest line that matches.</item>
-        <item quantity="other">%1$s: the newest %2$d lines that match.</item>
+        <item quantity="one">Recorded up to %1$s: the newest line that matches.</item>
+        <item quantity="other">Recorded up to %1$s: the newest %2$d lines that match.</item>
     </plurals>
 </resources>
