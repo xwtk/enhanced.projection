@@ -109,6 +109,10 @@ final class StatusPane {
         } catch (Exception e) {
             s.apUp = null;
         }
+        // an external USB adapter's hotspot is not the framework's AP; without an adapter package (it writes external-ap)
+        // or with built-in Wi-Fi the framework's answer stands
+        if (new File("/data/nemesis/epp/external-ap").exists() && new File("/sys/class/net/tether").exists()
+                && !new File("/sys/class/net/wlan0").exists()) s.apUp = true;
         s.wifiProp = prop("persist.sys.iap2.wifi");
         s.btProp = prop("persist.sys.iap2.btconnection");
         logs(s, Epp.logsDir(c));
