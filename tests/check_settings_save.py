@@ -31,12 +31,12 @@ def main():
         subprocess.run(["javac", "-nowarn", "-cp", jar, "-d", str(d / "cls"), str(d / "SaveTest.java"),
                         str(ROOT / "native/app/src/com/nemesis/epp/Epp.java")], check=True)
         for n in range(1, 61):
-            cmds = subprocess.run(["java", "-cp", "%s:%s" % (d / "cls", jar), "com.nemesis.epp.SaveTest", str(n)],
+            cmds = subprocess.run(["java", "-cp", os.pathsep.join((str(d / "cls"), jar)), "com.nemesis.epp.SaveTest", str(n)],
                                   check=True, capture_output=True, text=True).stdout.splitlines()
             assert max(map(len, cmds)) <= 768, (n, max(map(len, cmds)))
             home = d / ("run%d" % n)
             for c in cmds:
-                subprocess.run(["sh", "-c", c.replace("/data/nemesis/epp", str(home))], check=True)
+                subprocess.run(["sh", "-c", c.replace("/data/nemesis/epp", home.as_posix())], check=True)
             want = "".join("some_switch_name_%d=%d\n" % (i, i % 7) for i in range(n))
             got = (home / "settings").read_text()
             assert got == want, (n, got)

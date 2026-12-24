@@ -70,6 +70,19 @@ final class Settings {
         return apple == null || android == null ? null : new Epp.Switch[]{apple, android};
     }
 
+    int scaleStep(Epp.Switch w) {
+        return w.step(w.value(now));
+    }
+
+    void setScale(Epp.Switch w, int index) {
+        Epp.Switch[] pair = scale();
+        int apple = scaleStep(pair[0]), android = scaleStep(pair[1]);
+        now.put(pair[0].key, String.valueOf(apple));
+        now.put(pair[1].key, String.valueOf(android));
+        now.remove("scale_global");
+        set("scale_mode", "1", w.key, String.valueOf(index));
+    }
+
     /** key, value, key, value... */
     void set(String... kv) {
         for (int i = 0; i < kv.length; i += 2) now.put(kv[i], kv[i + 1]);

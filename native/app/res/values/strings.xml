@@ -36,12 +36,8 @@
     <!-- Custom Scaling -->
     <string name="scale_title">Custom Scaling</string>
     <string name="scale_note">How large the phone draws on the screen.</string>
-    <string name="scale_one">One Size</string>
-    <string name="scale_each">Separate Sizes</string>
-    <string name="scale_both">CarPlay and Android Auto</string>
     <string name="carplay">CarPlay</string>
     <string name="android_auto">Android Auto</string>
-    <string name="scale_text_one">CarPlay and Android Auto %s</string>
     <string name="scale_text_each">CarPlay %1$s, Android Auto %2$s</string>
     <string name="scale_less">Smaller</string>
     <string name="scale_more">Larger</string>
