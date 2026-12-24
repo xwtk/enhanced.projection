@@ -3,9 +3,6 @@ package com.nemesis.epp;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.InsetDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -43,21 +40,6 @@ final class Ui {
         v.setPadding(0, 0, 0, 0);
         v.setImageDrawable(new Glyph(c, Glyph.CLOSE, 26, c.getResources().getColor(R.color.ink), 2.6f));
         v.setOnClickListener(tap);
-    }
-
-    /** s, or no line at all for "". */
-    static void say(TextView t, CharSequence s) {
-        t.setText(s);
-        t.setVisibility(s.length() > 0 ? View.VISIBLE : View.GONE);
-    }
-
-    /** text, with the first `part` of it in a color resource. */
-    static CharSequence tint(Context c, String text, String part, int color) {
-        SpannableString s = new SpannableString(text);
-        int at = text.indexOf(part);
-        if (at >= 0) s.setSpan(new ForegroundColorSpan(c.getResources().getColor(color)), at, at + part.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return s;
     }
 
     /** A list of things to pick from, under v. on: the one that holds now, -1 when they are not choices. */

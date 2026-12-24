@@ -129,11 +129,10 @@ final class Recorded {
     void delete() {
         if (!usable()) return;
         doing = DELETING;
-        final boolean logging = Settings.get(c).on(Epp.LOGGING);
         MainActivity.update();
         new Thread(new Runnable() {
             public void run() {
-                boolean ok = Epp.deleteLogs(c, logging);
+                boolean ok = Epp.deleteLogs(c);
                 done(ok ? null : c.getString(R.string.delete_failed), true);
             }
         }).start();

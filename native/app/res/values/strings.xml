@@ -2,47 +2,20 @@
 <resources>
     <string name="app_name">Enhanced Phone Projection</string>
     <string name="brand">EPP</string>
-    <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="more">More</string>
     <string name="cancel">Cancel</string>
     <string name="loading">Loading…</string>
-    <string name="tab_settings">Settings</string>
     <string name="tab_status">Status</string>
     <string name="tab_logs">Logs</string>
-    <!-- Over every page -->
-    <string name="preview">Preview</string>
-    <string name="preview_text">%s: NEMESIS is not installed, so changes are not applied.</string>
-    <string name="waits_one">%s changes when the head unit restarts.</string>
-    <string name="waits_count">%d settings</string>
-    <string name="waits_many">%s change when the head unit restarts.</string>
-    <string name="restart">Restart</string>
-    <string name="restart_ask">Restart the head unit now?</string>
-    <string name="restart_detail">These settings change: %s.</string>
-    <string name="restarting">Restarting the head unit…</string>
-    <string name="restart_failed">The head unit could not be restarted.</string>
-    <string name="applies_connect">%s changes when the phone next connects.</string>
-    <string name="failed">The change could not be saved.</string>
-    <!-- Settings -->
+    <string name="preview">Preview: NEMESIS is not installed. This is an example.</string>
     <string name="features">Features and Add-ons</string>
-    <string name="no_switches">No add-ons installed. CarPlay Ultra and EV Routing are separate NEMESIS packages; their switches show here once they are installed.</string>
     <string name="logging">Logging</string>
-    <string name="logging_switch">Record Logs</string>
-    <string name="logging_sum">The head unit\'s whole log, kept up to 250 MB. Leave it off unless you are tracking down a problem.</string>
-    <string name="recorded">Recorded Logs</string>
     <string name="logs_none">No logs recorded.</string>
     <plurals name="logs_size">
         <item quantity="one">%1$s in %2$d file, newest %3$s.</item>
         <item quantity="other">%1$s in %2$d files, newest %3$s.</item>
     </plurals>
-    <!-- Custom Scaling -->
-    <string name="scale_title">Custom Scaling</string>
-    <string name="scale_note">How large the phone draws on the screen.</string>
-    <string name="carplay">CarPlay</string>
-    <string name="android_auto">Android Auto</string>
-    <string name="scale_text_each">CarPlay %1$s, Android Auto %2$s</string>
-    <string name="scale_less">Smaller</string>
-    <string name="scale_more">Larger</string>
     <!-- Logs -->
     <string name="src_live">Live</string>
     <string name="src_recorded">Recorded</string>
@@ -53,7 +26,7 @@
     <string name="f_errors">Errors</string>
     <string name="scroll_end">Scroll to Bottom</string>
     <string name="log_cut">Older lines are not shown.</string>
-    <string name="note_none_recorded">No logs recorded. Turn on Record Logs in Settings, or look at Live.</string>
+    <string name="note_none_recorded">No logs recorded. Turn on Record Logs in NEMESIS Manager, or look at Live.</string>
     <string name="note_nothing">Nothing matches this filter yet.</string>
     <string name="note_unreadable">The log could not be read.</string>
     <string name="note_preview_live">Live shows the head unit\'s log. It is not available in preview.</string>

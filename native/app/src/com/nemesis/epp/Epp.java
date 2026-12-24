@@ -10,19 +10,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * EPP's settings and logs. /data/nemesis/epp/settings holds one key=0|1 (a choice switch: key=index) per line, readable by every
- * app the feature packages and add-ons patch, written as root through `nemesis root -c`. Which keys
- * there are comes from /data/nemesis/epp/switches (each installed feature package's and add-on's). The
- * logger service writes /data/nemesis/epp/logs.
+ * EPP's settings and logs. The settings are changed on EPP's page in NEMESIS Manager (NEMESIS.data, scripts/settings.sh);
+ * this app reads them where the features do, /data/nemesis/epp/settings: a key=0|1 (a choice: key=index) per line. Which
+ * switches there are comes from /data/nemesis/epp/switches (each installed feature package's and add-on's). The logger
+ * service writes /data/nemesis/epp/logs.
  */
 final class Epp {
     static final String DIR = "/data/nemesis/epp";
     static final String SETTINGS = DIR + "/settings";
+    /** Where NEMESIS keeps the settings of each package that has a page of them. */
+    private static final String OWN = "/data/nemesis/settings/";
     static final String LOGS = DIR + "/logs";
     static final String NEMESIS = "/system/xbin/nemesis";
     static final String SERVICE = "enhanced.projection/logger";
@@ -35,32 +37,16 @@ final class Epp {
 
     /**
      * A switch a feature package or an add-on registered: /data/nemesis/epp/switches/<key>, key=value lines (ADDONS.md).
-     * The app shows one row per file; the setting itself is <key>=0|1 in the settings file, or the index of
-     * one of its choices when it has choices.
+     * Status has a group per file.
      */
     static final class Switch implements Comparable<Switch> {
-        String key, name, summary, pkg = "", applies = "restart", state, loadsIn, status, logTags = "", logMatch;
-        String def = "0", ui, role;
+        String key, name, pkg = "", def = "0", state, loadsIn, logTags = "", logMatch;
         String[] choices;
 
         /** the label of a choice switch's value (its first choice for one out of range) */
         String label(String v) {
             int i = v.length() < 3 ? Integer.parseInt(v) : 0;
             return choices[i < choices.length ? i : 0];
-        }
-
-        /** the value its package uses: with Custom Scaling on one size, scale_global for both phones */
-        String value(Map<String, String> m) {
-            String g = m.get("scale_global");
-            String v = "scale".equals(ui) && g != null && "0".equals(m.get("scale_mode")) ? g : m.get(key);
-            return v == null ? def : v;
-        }
-
-        /** its choice in m by number; the default when that is not one of them */
-        int step(String v) {
-            int d = def.matches("[0-9]{1,2}") ? Integer.parseInt(def) : 0;
-            int i = v != null && v.matches("[0-9]{1,2}") ? Integer.parseInt(v) : d;
-            return i < choices.length ? i : d < choices.length ? d : 0;
         }
 
         /** EPP's own switches come first, then the add-ons by name */
@@ -75,33 +61,23 @@ final class Epp {
     }
 
     /** the switches registered now (in preview, a sample of the three EPP knows) */
-    static List<Switch> switches(Context c) {
+    static List<Switch> switches() {
         List<Switch> out = new ArrayList<Switch>();
         if (preview()) {
-            out.add(sw("tbt", "Turn-by-Turn Navigation Projection", "Directions from CarPlay and Android Auto on the cluster and the HUD.",
-                    "1", "projection.turn-by-turn", "restart", null, null, null, null));
-            Switch u = sw("tbt_units", "Turn-by-Turn Navigation Units", "Distances on the cluster and the HUD.",
-                    "0", "projection.turn-by-turn", "restart", null, null, null, null);
+            out.add(sw("tbt", "Turn-by-Turn Navigation Projection", "1", "projection.turn-by-turn"));
+            Switch u = sw("tbt_units", "Turn-by-Turn Navigation Units", "0", "projection.turn-by-turn");
             u.choices = new String[]{"Follow the Car", "Kilometres", "Miles"};
             out.add(u);
-            out.add(sw("ev_routing", "EV Routing", "Battery level, range and charging stops in Apple Maps.",
-                    "1", "projection.ev-routing", "restart", "egmp-carplay-ev-routing", "Iap2", "CarPlayEV", null));
-            out.add(sw("carplay_ultra", "CarPlay Ultra", "Climate controls, the vehicle panel and themes in CarPlay. Needs iOS 26 or later."
-                    + "\nBased on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)",
-                    "1", "projection.carplay-ultra", "restart", "cp-climate", "DiPO", null, "CarPlay Ultra"));
-            String[] steps = {"70%", "80%", "90%", "100%", "110%", "120%", "130%"};
-            Switch apple = sw("carplay_scale", "CarPlay Scale", "How large CarPlay draws.",
-                    "3", "projection.carplay-aa", "restart", null, null, null, null);
-            apple.choices = steps;
-            apple.ui = "scale";
-            apple.role = "apple";
-            Switch android = sw("aa_scale", "Android Auto Scale", "How large Android Auto draws.",
-                    "3", "projection.carplay-aa", "restart", null, null, null, null);
-            android.choices = steps;
-            android.ui = "scale";
-            android.role = "android";
-            out.add(apple);
-            out.add(android);
+            Switch ev = sw("ev_routing", "EV Routing", "1", "projection.ev-routing");
+            ev.state = "egmp-carplay-ev-routing";
+            ev.loadsIn = "Iap2";
+            ev.logTags = "CarPlayEV";
+            out.add(ev);
+            Switch ultra = sw("carplay_ultra", "CarPlay Ultra", "1", "projection.carplay-ultra");
+            ultra.state = "cp-climate";
+            ultra.loadsIn = "DiPO";
+            ultra.logMatch = "CarPlay Ultra";
+            out.add(ultra);
         } else {
             File[] f = new File(SWITCHES).listFiles();
             if (f != null)
@@ -114,19 +90,12 @@ final class Epp {
         return out;
     }
 
-    private static Switch sw(String key, String name, String sum, String def, String pkg, String applies, String state,
-            String loadsIn, String tags, String match) {
+    private static Switch sw(String key, String name, String def, String pkg) {
         Switch w = new Switch();
         w.key = key;
         w.name = name;
-        w.summary = sum;
         w.def = def;
         w.pkg = pkg;
-        w.applies = applies;
-        w.state = state;
-        w.loadsIn = loadsIn;
-        w.logTags = tags == null ? "" : tags;
-        w.logMatch = match;
         return w;
     }
 
@@ -135,66 +104,60 @@ final class Epp {
         if (!key.matches("[a-z0-9_]+") || LOGGING.equals(key)) return null;
         Switch w = new Switch();
         w.key = key;
-        String credit = null;
         for (String l : text.split("\n")) {
             int eq = l.indexOf('=');
             if (eq <= 0 || l.trim().startsWith("#")) continue;
             String k = l.substring(0, eq).trim(), v = l.substring(eq + 1).trim();
             if (k.equals("name")) w.name = v;
-            else if (k.equals("summary")) w.summary = v;
             else if (k.equals("default")) w.def = value(v);
             else if (k.equals("choices")) w.choices = v.matches("\\|*") ? null : v.split("\\|");
             else if (k.equals("package")) w.pkg = v;
-            else if (k.equals("applies")) w.applies = v;
             else if (k.equals("state")) w.state = v.length() == 0 ? null : v;
             else if (k.equals("loads-in")) w.loadsIn = v.length() == 0 ? null : v;
-            else if (k.equals("status")) w.status = v.length() == 0 ? null : v;
             else if (k.equals("log-tags")) w.logTags = v;
             else if (k.equals("log-match")) w.logMatch = v.length() == 0 ? null : v;
-            else if (k.equals("credit")) credit = v.length() == 0 ? null : v;
-            else if (k.equals("ui")) w.ui = v;
-            else if (k.equals("role")) w.role = v;
         }
         if (w.name == null || w.name.length() == 0) return null;
         if (w.choices == null && !"1".equals(w.def)) w.def = "0";
-        if (w.summary == null) w.summary = "";
-        if (credit != null) w.summary = w.summary.length() == 0 ? credit : w.summary + "\n" + credit;
         return w;
     }
 
     private Epp() {}
 
-    /** Without NEMESIS (a phone or emulator) the screen still works, on a copy in the app's own folder. */
+    /** Without NEMESIS (a phone or emulator) the app shows an example. */
     static boolean preview() {
         return !new File(NEMESIS).isFile();
-    }
-
-    static File settingsFile(Context c) {
-        return preview() ? new File(c.getFilesDir(), "settings") : new File(SETTINGS);
     }
 
     static File logsDir(Context c) {
         return preview() ? new File(c.getFilesDir(), "logs") : new File(LOGS);
     }
 
-    /**
-     * The settings: each switch's default, then what the file says. Keys of switches not registered now
-     * (an add-on removed, or not installed yet) are kept, so its setting comes back with it.
-     */
-    static Map<String, String> read(Context c, List<Switch> sw) {
-        Map<String, String> m = new LinkedHashMap<String, String>();
+    /** The settings: each switch's default, then what the file says, or for an add-on with settings of its own in NEMESIS
+     *  Manager (ADDONS.md) what NEMESIS has for it. */
+    static Map<String, String> read(List<Switch> sw) {
+        Map<String, String> m = new HashMap<String, String>();
         m.put(LOGGING, "0");
         for (Switch w : sw) m.put(w.key, w.def);
-        String text = readText(settingsFile(c));
-        for (String l : text.split("\n")) {
-            int eq = l.indexOf('=');
-            String k = eq > 0 ? l.substring(0, eq).trim() : "";
-            if (k.matches("[a-z0-9_]+")) m.put(k, value(l.substring(eq + 1).trim()));
-        }
+        lines(SETTINGS, null, m);
+        for (Switch w : sw) if (!w.own()) lines(OWN + w.pkg, w.key, m);
         return m;
     }
 
-    /** a setting as the file keeps it: a small number (it goes into a root shell command), else 0 */
+    /** Every key=value of a file, or only one key's. */
+    private static void lines(String file, String only, Map<String, String> m) {
+        for (String l : readText(new File(file)).split("\n")) {
+            int eq = l.indexOf('=');
+            String k = eq > 0 ? l.substring(0, eq).trim() : "";
+            if (only == null ? k.matches("[a-z0-9_]+") : k.equals(only)) m.put(k, value(l.substring(eq + 1).trim()));
+        }
+    }
+
+    static boolean logging() {
+        return on(read(Collections.<Switch>emptyList()), LOGGING);
+    }
+
+    /** a setting as the file keeps it: a small number, else 0 */
     static String value(String v) {
         return v.matches("[0-9]{1,2}") ? v : "0";
     }
@@ -204,64 +167,9 @@ final class Epp {
         return "1".equals(m.get(key));
     }
 
-    /** Saves every key (so the file always has all of them, each switch's default included). True when saved. */
-    static boolean write(Context c, Map<String, String> m) {
-        StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, String> e : m.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-        if (preview()) {
-            try {
-                File f = settingsFile(c);
-                f.getParentFile().mkdirs();
-                FileOutputStream out = new FileOutputStream(f);
-                out.write(sb.toString().getBytes("UTF-8"));
-                out.close();
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-        for (String cmd : saveCommands(m)) if (root(cmd) != 0) return false;
-        return true;
-    }
-
-    /** NEMESIS's root daemon refuses an argument over 768 bytes (SU_MAX_ARG). */
-    static final int ROOT_MAX = 700;
-
-    /** The root commands that save m, each within ROOT_MAX; the last one's rename puts the whole file in place. */
-    static List<String> saveCommands(Map<String, String> m) {
-        // a name of its own: a save given up on may still run later, next to this one
-        String tmp = SETTINGS + ".tmp" + System.nanoTime();
-        // the unit's shell has no printf: one echo per line
-        List<String> steps = new ArrayList<String>();
-        for (Map.Entry<String, String> e : m.entrySet())
-            steps.add("echo " + e.getKey() + "=" + value(e.getValue()) + " >> " + tmp);
-        steps.add("chmod 644 " + tmp + " && mv " + tmp + " " + SETTINGS);
-        List<String> out = new ArrayList<String>();
-        String cmd = "mkdir -p " + DIR + " && chmod 755 " + DIR + " && rm -f " + tmp;
-        for (String s : steps) {
-            if (cmd.length() + 4 + s.length() > ROOT_MAX) {
-                out.add(cmd);
-                cmd = s;
-            } else cmd += " && " + s;
-        }
-        out.add(cmd);
-        return out;
-    }
-
-    /** The logger service follows the switch at once (it reads the switch when it starts). */
-    static boolean setLogging(boolean on) {
-        if (preview()) return true;
-        return on ? root(NEMESIS + " service start " + SERVICE) == 0 : stopLogger();
-    }
-
     /** NEMESIS stops the logger's shell; its logcat pipes go with logger.sh stop */
     static boolean stopLogger() {
         return root(NEMESIS + " service stop " + SERVICE + "; sh " + LOGGER + " stop") == 0;
-    }
-
-    /** Restarts the head unit, as NEMESIS's own Reboot does. */
-    static boolean reboot() {
-        return !preview() && root(NEMESIS + " reboot") == 0;
     }
 
     /** how long a root command may take; nemesis itself waits 10 s for its daemon */
@@ -327,12 +235,6 @@ final class Epp {
         return t.length() == 0 ? null : t;
     }
 
-    /** differs at every start of the head unit */
-    static String boot() {
-        String id = readText(new File("/proc/sys/kernel/random/boot_id")).trim();
-        return id.length() > 0 ? id : String.valueOf(System.nanoTime());
-    }
-
     static String drain(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
@@ -376,17 +278,18 @@ final class Epp {
     static volatile int deletions;
 
     /** Deletes the logs; a running logger starts a fresh file. */
-    static boolean deleteLogs(Context c, boolean loggingOn) {
+    static boolean deleteLogs(Context c) {
         if (preview()) {
             File[] f = logsDir(c).listFiles();
             if (f != null) for (File x : f) x.delete();
             deletions++;
             return true;
         }
-        if (loggingOn) stopLogger();
+        boolean on = logging();
+        if (on) stopLogger();
         int r = root("rm -f " + LOGS + "/seg-* " + LOGS + "/seq");
         deletions++;
-        if (loggingOn) root(NEMESIS + " service start " + SERVICE);
+        if (on) root(NEMESIS + " service start " + SERVICE);
         return r == 0;
     }
 

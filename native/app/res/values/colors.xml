@@ -15,7 +15,6 @@
     <color name="warn">#ffe9a23b</color>
     <color name="warn_ground">#24e9a23b</color>
     <color name="good">#ff72d98b</color>
-    <color name="mark">#ffb6c1c8</color>
     <color name="track">#ff2a3438</color>
     <!-- Selected section, bluer than the accent: its line and its light -->
     <color name="section_line">#ff0abddb</color>

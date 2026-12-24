@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # EPP's Logging (formerly the HU Logger package). Reads logging= in /data/nemesis/epp/settings once, when it
-# starts: off, it stops its own service and exits; the EPP app starts and stops it when the switch changes.
+# starts: off, it stops its own service and exits; scripts/settings.sh starts and stops it when the switch changes.
 # On: the whole logcat with known-noisy tags cut to warnings, to /data/nemesis/epp/logs/seg-NNNNNN.log
 # (8 MiB each, older ones gzipped, 250 MiB kept). Markers (tag NMSMARK) go into that same stream, so they
 # sort with the lines around them.
@@ -8,6 +8,7 @@
 #   logger.sh stop   kill the pipes a stopped logger left behind (svcmgr kills only the shell)
 export PATH=/data/nemesis/bin:/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin
 export LD_LIBRARY_PATH=/vendor/lib:/system/lib
+P=/data/nemesis/apps/enhanced.projection
 E=/data/nemesis/epp
 D=$E/logs
 
@@ -122,6 +123,11 @@ prune() {
     done
 }
 
+# Recorded Logs on EPP's page in NEMESIS Manager
+tell() {
+    nemesis setting set --quiet enhanced.projection recorded "$(sh $P/scripts/settings.sh recorded)" >/dev/null 2>&1
+}
+
 umask 022 # the EPP app reads the segments as its own uid
 mkdir -p "$D"
 chmod 0755 /data/nemesis $E "$D" 2>/dev/null
@@ -132,7 +138,7 @@ start_evt
 start_prop
 start_kern
 mark "logger start seg=${SEG##*/} reason=$(getprop ro.boot.reboot.reason) up=$(cat /proc/uptime)"
-(gzip_old; prune) &
+(gzip_old; prune; tell) &
 
 last=$(num "$(date +%s)")
 i=0
@@ -155,7 +161,7 @@ while :; do
         sleep 1
         kill "$old" 2>/dev/null
         mark "rotate ${oldseg##*/} -> ${SEG##*/}"
-        (gzip "$oldseg"; prune) &
+        (gzip "$oldseg"; prune; tell) &
     fi
     i=$(( i + 1 ))
     [ $(( i % 10 )) -eq 0 ] && mark "hb up=$(cat /proc/uptime) seg=${SEG##*/} size=$(fsize "$SEG")"

@@ -2,7 +2,10 @@
 
 An add-on is its own NEMESIS package that builds on Enhanced Phone Projection (EPP), for example
 CarPlay Ultra or EV Routing. It ships and patches its own code with LivePatch, and EPP's app shows its
-switch, its status and its log lines. EPP does not need to know about an add-on in advance.
+status and its log lines. For that EPP does not need to know about an add-on in advance.
+
+Settings are changed in NEMESIS Manager (1.18.0 or newer), not in EPP's app. EPP's page there has those of
+the feature packages, EV Routing and CarPlay Ultra. Any other add-on has its settings on its own page (below).
 
 EPP 4 has no patches of its own: its features are packages too (`projection.carplay-aa`,
 `projection.turn-by-turn`, `projection.wifi-recovery`), and `projection.turn-by-turn` registers its switch
@@ -12,9 +15,8 @@ the way an add-on does.
 
 - `depends=` the feature packages whose output it patches (`projection.carplay-aa@>=1.0.0`, and
   `projection.turn-by-turn@>=1.1.0` if it patches what that one patches), so it ports after them, and
-  `!enhanced.projection@<=3.99`. Not EPP 4 itself: an add-on works without it, on its switch's default,
-  and the EPP app is only the place to turn it off. Its postinstall makes `switches/` and `state/` (uid
-  1000) itself.
+  `!enhanced.projection@<=3.99`. Not EPP 4 itself: an add-on works without it. Its postinstall makes
+  `switches/` and `state/` (uid 1000) itself.
 - Its LivePatch steps only touch what the feature packages leave alone:
   - A dex step (`engine=dex`) on an app a feature package also patches ports on that package's output, so
     the add-on's delta must not edit a method their deltas edit. Hook from a method they leave stock.
@@ -26,14 +28,43 @@ the way an add-on does.
     it instead (for example `Iap2Service.onBind` and `onStartCommand` after `onCreate`).
 - A native patch should find its sites in the unit's own build (symbols, byte windows, checked bytes) and
   leave the library as it is where it can't, rather than ship one build's patched file.
-- Its postinstall registers its switch (below). Its postuninstall removes that file. The setting
-  itself is kept in `/data/nemesis/epp/settings`, so it comes back if the add-on is installed again.
-- Its patched code reads its switch once, when the app it loads in starts (below), not on a timer. The
-  EPP app offers to restart the head unit after a `restart` switch changes.
+- Its postinstall registers its switch (below). Its postuninstall removes that file.
+- Its patched code reads its switch once, when the app it loads in starts (below), not on a timer.
+
+## Settings of its own
+
+An add-on declares its settings in its own `NEMESIS.data`, and NEMESIS Manager shows them on the add-on's page:
+
+```ini
+[setting.0]
+key=my_addon
+type=checkbox
+title=My Add-on
+default=1
+applies=restart
+```
+
+NEMESIS checks and keeps the value in `/data/nemesis/settings/<package id>`, `key=value` per line, readable by
+every app. The add-on's code reads it there. With `applies=restart` the Manager offers the restart. All that a
+package can declare: `examples/package-settings` in the NEMESIS repository.
+
+For EPP's Status tab, give the switch file (below) the same key and `package=<package id>`. A setting with
+choices has their index as the word of each: `choices=0:Off|1:Low|2:High`.
+
+## Settings on EPP's page
+
+`[setting.N]` in EPP's `NEMESIS.data`: a fixed list, so a new switch of a feature package needs a line there, a
+key in `scripts/settings.sh`, and the version that brings the switch in EPP's `depends=`. The features read
+`/data/nemesis/epp/settings`. `scripts/settings.sh` keeps that file and the page the same: it writes each change
+to the file, and gives the page what is in the file when it opens. EV Routing and CarPlay Ultra show only while
+their switch files are there.
+
+The file outlives an uninstall of EPP or of the package, so a choice comes back with it.
 
 ## Reading a switch
 
-Read `settings` once per process, the first time the code asks, and keep the answer: a line `<key>=0`
+This is how the features on EPP's page do it. An add-on with settings of its own reads its own file in the
+same way. Read `settings` once per process, the first time the code asks, and keep the answer: a line `<key>=0`
 means off; anything else, a missing line or a missing file means the switch's `default`. In smali, a
 static boolean in a class the add-on adds, set in its `<clinit>` (`projection.turn-by-turn`'s
 `epp/Gate.tbt()Z` is one, built from `native/gate/Gate.java`), and a call to it first in each method
@@ -41,13 +72,13 @@ the switch turns off. Each app has its own copy of the class, so name it after t
 
 A switch with `choices` stores the chosen one's index instead (`tbt_units=2`: the third choice); its
 code treats `0`, an index it does not know and a missing line as the first choice (`epp/Gate.units(I)I`).
-EPP 4.0 shows such a switch as a checkbox that stores `0` or `1`.
+The two scales store the index of one of their sizes; EPP's page has them in percent.
 
 ## /data/nemesis/epp
 
 | Path | Who writes it | What it holds |
 |------|---------------|---------------|
-| `settings` | The EPP app (root) | `key=0|1` per line (`key=<index>` for a switch with choices). A missing key means the switch's default. Readable by every app. |
+| `settings` | EPP's `scripts/settings.sh` (root) | `key=0|1` per line (`key=<index>` for a switch with choices). A missing key means the switch's default. Readable by every app. |
 | `switches/<key>` | EPP's and each add-on's postinstall | One file per switch (below). |
 | `state/<name>` | The add-on's code in the app it loads in (uid system) | What it did, for the Status tab (below). |
 | `logs/` | EPP's logger service | Recorded log segments (`seg-NNNNNN.log`, older ones gzipped). |
@@ -59,19 +90,16 @@ EPP 4.0 shows such a switch as a checkbox that stores `0` or `1`.
 
 | Key | Required | Meaning |
 |-----|----------|---------|
-| `name` | Yes | The switch's label, in Title Case (small words lowercase): `CarPlay Ultra`. |
-| `summary` | No | One sentence under it, in sentence case. |
+| `name` | Yes | Its name on the Status tab, in Title Case (small words lowercase): `CarPlay Ultra`. |
+| `summary`, `applies`, `ui`, `role`, `credit` | No | For EPP before its settings were in NEMESIS Manager, which showed the switch itself. On a page there they are the setting's `summary=` and `applies=`; an attribution the add-on's licence asks to be shown goes into the summary. |
 | `default` | No | `1` or `0` (the default) while the settings file has no line for the key; with `choices`, the index of one. |
-| `choices` | No | Labels separated by `\|`: `Follow the Car\|Kilometres\|Miles`. The row shows the chosen one and opens a list instead of a checkbox (EPP 4.1). One labelled `Off` counts as off on the Status tab. |
-| `ui` | No | `scale` with `role=apple` and `role=android` on two switches. EPP 4.1.4 opens independent CarPlay and Android Auto sliders from one Custom Scaling row, with no Global toggle. Legacy `scale_mode=0` with `scale_global` keeps each phone's effective size until a slider is adjusted; that adjustment saves both individual indices, sets `scale_mode=1` and removes `scale_global`. Opening or leaving the page does not migrate settings. EPP 4.1.1–4.1.3 exposes Global/individual mode; EPP before 4.1.1 ignores `ui` and shows separate choice lists. |
+| `choices` | No | Labels separated by `\|`: `Follow the Car\|Kilometres\|Miles`. The Status tab shows the chosen one. One labelled `Off` counts as off on the Status tab. |
 | `package` | Yes | The add-on's package id. EPP's own switches say `enhanced.projection`. |
-| `applies` | No | When a change takes effect: `now`, `connect` (the next phone connection) or `restart` (the default, the next head unit start). The app says so after a change. |
 | `state` | No | The name of the add-on's file in `state/`. The Status tab shows what it says. |
 | `loads-in` | No | The app the add-on loads in, for the Status tab: `DiPO`, `Iap2`. |
 | `status` | No | A tool in the add-on's own folder (`/data/nemesis/apps/<id>/...`) that the Status tab runs as root. |
 | `log-tags` | No | Log tags the app's EPP filter shows, comma separated: `CarPlayEV` (a `:I` level suffix is allowed and ignored). The logger records the whole log. |
 | `log-match` | No | Text that marks the add-on's lines under other tags: `CarPlay Ultra`. |
-| `credit` | No | An attribution the add-on's licence asks to be shown, on its own line under the summary: `Based on LIVI by Lasse Heitgres (https://github.com/f-io/LIVI)`. |
 
 Example, from an add-on's postinstall:
 

@@ -4,7 +4,9 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Paint;
 import android.net.wifi.WifiManager;
+import android.os.FileObserver;
 import android.view.View;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -65,7 +67,21 @@ final class StatusPane extends Pane {
     /** Of the facts' labels, to measure them. */
     private Paint pen;
     private String updated = "";
-    private boolean loading;
+    /** It is being gathered; and once more after that. */
+    private boolean loading, again;
+    /** A setting was changed in NEMESIS Manager: a moment later, as its service follows it, and once for several. */
+    private final Runnable changed = new Runnable() {
+        public void run() {
+            refresh();
+        }
+    };
+    private final FileObserver settings = new FileObserver(Epp.DIR, FileObserver.MOVED_TO) {
+        public void onEvent(int event, String name) {
+            if (!Epp.SETTINGS.endsWith("/" + name)) return;
+            MainActivity.HANDLER.removeCallbacks(changed);
+            MainActivity.HANDLER.postDelayed(changed, 1000);
+        }
+    };
 
     StatusPane(MainActivity a) {
         super(a);
@@ -75,13 +91,19 @@ final class StatusPane extends Pane {
         return a.getString(R.string.tab_status);
     }
 
-    @Override
+    int body() {
+        return R.layout.list;
+    }
+
     int bar() {
         return R.layout.status_tools;
     }
 
     void bind() {
-        rows = rows();
+        rows = new Rows(a);
+        list = (ListView) view.findViewById(R.id.list);
+        list.setAdapter(rows);
+        list.setEmptyView(view.findViewById(R.id.empty));
         pen = ((TextView) a.getLayoutInflater().inflate(R.layout.row_fact, null).findViewById(R.id.row_title)).getPaint();
         tools.findViewById(R.id.btn_refresh).setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -91,13 +113,17 @@ final class StatusPane extends Pane {
         updated();
     }
 
-    @Override
     void front(boolean on) {
-        if (on) refresh();
+        if (on) {
+            settings.startWatching();
+            refresh();
+        } else {
+            settings.stopWatching();
+            MainActivity.HANDLER.removeCallbacks(changed);
+        }
     }
 
     /** The recorded logs are not in the snapshot. */
-    @Override
     void changed() {
         if (last != null) show(last);
     }
@@ -110,6 +136,7 @@ final class StatusPane extends Pane {
     }
 
     private void refresh() {
+        again = loading;
         if (loading) return;
         loading = true;
         updated();
@@ -124,6 +151,7 @@ final class StatusPane extends Pane {
                                 new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()));
                         updated();
                         show(s);
+                        if (again) refresh();
                     }
                 });
             }
@@ -132,8 +160,8 @@ final class StatusPane extends Pane {
 
     static Snapshot collect(Context c) {
         Snapshot s = new Snapshot();
-        s.switches = Epp.switches(c);
-        s.settings = Epp.read(c, s.switches);
+        s.switches = Epp.switches();
+        s.settings = Epp.read(s.switches);
         List<String> names = new ArrayList<String>(Arrays.asList("carplay"));
         for (Epp.Switch w : s.switches) if (w.state != null) names.add(w.state);
         for (String n : names) {
@@ -204,8 +232,8 @@ final class StatusPane extends Pane {
     /** A believable snapshot for the emulator (no NEMESIS): everything on and in, a session up. */
     static Snapshot preview(Context c) {
         Snapshot s = new Snapshot();
-        s.switches = Epp.switches(c);
-        s.settings = Epp.read(c, s.switches);
+        s.switches = Epp.switches();
+        s.settings = Epp.read(s.switches);
         long now = System.currentTimeMillis();
         boolean ultra = Epp.on(s.settings, "carplay_ultra");
         s.state.put("egmp-carplay-ev-routing", "loaded 0.4.3-ioniq6.15.1 " + (now - 600000));
@@ -254,7 +282,7 @@ final class StatusPane extends Pane {
     private List<Fact> feature(Snapshot s, Epp.Switch w) {
         List<Fact> r = new ArrayList<Fact>();
         boolean on = on(s, w);
-        r.add(new Fact("", w.choices != null ? w.label(w.value(s.settings)) : on ? "On" : "Off", on ? OK : OFF));
+        r.add(new Fact("", w.choices != null ? w.label(s.settings.get(w.key)) : on ? "On" : "Off", on ? OK : OFF));
         if (w.state != null) r.add(mod(s, w.state, on, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
                 w.loadsIn != null ? w.loadsIn : "The app"));
         if (s.extra.containsKey(w.key)) r.addAll(s.extra.get(w.key));
@@ -363,7 +391,7 @@ final class StatusPane extends Pane {
 
     /** a choice is off only when it says so */
     static boolean on(Snapshot s, Epp.Switch w) {
-        String v = w.value(s.settings);
+        String v = s.settings.get(w.key);
         return w.choices != null ? !"Off".equalsIgnoreCase(w.label(v)) : "1".equals(v);
     }
 

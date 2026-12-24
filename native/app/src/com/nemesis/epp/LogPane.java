@@ -55,12 +55,10 @@ final class LogPane extends Pane {
         return a.getString(R.string.tab_logs);
     }
 
-    @Override
     int body() {
         return R.layout.log_body;
     }
 
-    @Override
     int bar() {
         return R.layout.log_tools;
     }
@@ -107,7 +105,8 @@ final class LogPane extends Pane {
     private void sources(View v) {
         a.menu(v, new int[]{R.string.src_live, R.string.src_recorded}, live ? 0 : 1, new Ui.Pick() {
             public void at(int i) {
-                source(i == 0);
+                live = i == 0;
+                reload();
             }
         });
     }
@@ -123,16 +122,11 @@ final class LogPane extends Pane {
 
     private void askDelete() {
         a.ask(new Popup(a, a.getString(R.string.delete_ask), a.getString(R.string.delete_detail), a.getString(R.string.delete),
-                Btn.RISK, new Runnable() {
+                new Runnable() {
             public void run() {
                 a.recorded.delete();
             }
         }));
-    }
-
-    void source(boolean live) {
-        this.live = live;
-        reload();
     }
 
     private void names() {
@@ -145,7 +139,6 @@ final class LogPane extends Pane {
     }
 
     /** The copy and the delete, and whether there is anything for them. */
-    @Override
     void changed() {
         Btn copy = (Btn) tools.findViewById(R.id.btn_copy), delete = (Btn) tools.findViewById(R.id.btn_delete);
         copy.setText(Glyph.text(a, Glyph.USB, 22, a.getString(a.recorded.copying() ? R.string.copying : R.string.copy_usb)));
@@ -157,7 +150,6 @@ final class LogPane extends Pane {
         if (front && !live && !a.recorded.any() && !lines.isEmpty()) reload();
     }
 
-    @Override
     void front(boolean on) {
         front = on;
         MainActivity.HANDLER.removeCallbacks(tick);
@@ -192,7 +184,7 @@ final class LogPane extends Pane {
             say(a.getText(R.string.note_preview_live));
             return;
         }
-        reader = new LogReader(live ? null : Epp.logsDir(a), FILTERS[filter], a.settings.switches);
+        reader = new LogReader(live ? null : Epp.logsDir(a), FILTERS[filter], Epp.switches());
         new Thread(reader).start();
     }
 

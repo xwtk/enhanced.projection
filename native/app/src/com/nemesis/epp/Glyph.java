@@ -22,14 +22,10 @@ import android.text.style.ReplacementSpan;
  * circle, R left top right bottom a rectangle.
  */
 final class Glyph extends Drawable {
-    static final String BACK = "M 15 4.5 L 7.5 12 15 19.5";
-    static final String MORE = "M 9.5 6 L 15.5 12 9.5 18";
     static final String DOWN = "M 6 9.5 L 12 15.5 18 9.5";
     static final String END = "M 12 4.5 L 12 19 M 5.5 12.5 L 12 19 18.5 12.5";
     static final String CLOSE = "M 6.5 6.5 L 17.5 17.5 M 17.5 6.5 L 6.5 17.5";
     static final String CHECK = "M 5 12.5 L 9.5 17 19 7.5";
-    static final String MINUS = "M 5 12 L 19 12";
-    static final String PLUS = "M 5 12 L 19 12 M 12 5 L 12 19";
     static final String MENU = "M 4 6.5 L 20 6.5 M 4 12 L 20 12 M 4 17.5 L 20 17.5";
     static final String USB = "M 12 18.7 L 12 4.5 M 9.6 7 L 12 4.5 14.4 7 M 12 15.5 L 7.5 12.9 7.5 10.4"
             + " M 12 12.5 L 16.5 9.9 16.5 8.1 O 12 20 1.3 R 6.4 8.2 8.6 10.4 O 16.5 7 1.1";
