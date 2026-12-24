@@ -14,10 +14,8 @@
         android:layout_height="wrap_content">
         <TextView
             android:id="@+id/scale_name"
+            style="@style/Text.Name"
             android:singleLine="true"
-            android:includeFontPadding="false"
-            android:textColor="@color/ink"
-            android:textSize="23sp"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1" />
@@ -52,8 +50,4 @@
             android:contentDescription="@string/scale_more"
             style="@style/Btn.Icon" />
     </LinearLayout>
-    <View
-        android:background="@color/line"
-        android:layout_width="match_parent"
-        android:layout_height="1dp" />
 </LinearLayout>

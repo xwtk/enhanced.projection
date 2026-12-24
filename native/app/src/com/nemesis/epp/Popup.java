@@ -32,9 +32,7 @@ final class Popup {
         d.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         d.getWindow().setWindowAnimations(android.R.style.Animation_Toast);
         ((TextView) d.findViewById(R.id.popup_text)).setText(text);
-        TextView more = (TextView) d.findViewById(R.id.popup_detail);
-        more.setText(detail);
-        more.setVisibility(detail.length() > 0 ? View.VISIBLE : View.GONE);
+        Ui.say((TextView) d.findViewById(R.id.popup_detail), detail);
         View.OnClickListener no = new View.OnClickListener() {
             public void onClick(View v) {
                 a.answered();

@@ -11,9 +11,11 @@
     <string name="tab_status">Status</string>
     <string name="tab_logs">Logs</string>
     <!-- Over every page -->
-    <string name="preview">Preview: NEMESIS is not installed, so changes are not applied.</string>
+    <string name="preview">Preview</string>
+    <string name="preview_text">%s: NEMESIS is not installed, so changes are not applied.</string>
     <string name="waits_one">%s changes when the head unit restarts.</string>
-    <string name="waits_many">%d settings change when the head unit restarts.</string>
+    <string name="waits_count">%d settings</string>
+    <string name="waits_many">%s change when the head unit restarts.</string>
     <string name="restart">Restart</string>
     <string name="restart_ask">Restart the head unit now?</string>
     <string name="restart_detail">These settings change: %s.</string>
@@ -49,11 +51,12 @@
     <string name="f_carplay">CarPlay</string>
     <string name="f_aa">Android Auto</string>
     <string name="f_errors">Errors</string>
-    <string name="log_cut">The newest %d lines. There are older ones.</string>
+    <string name="scroll_end">Scroll to Bottom</string>
+    <string name="log_cut">Older lines are not shown.</string>
     <string name="note_none_recorded">No logs recorded. Turn on Record Logs in Settings, or look at Live.</string>
     <string name="note_nothing">Nothing matches this filter yet.</string>
     <string name="note_unreadable">The log could not be read.</string>
-    <string name="note_preview_live">Live shows the head unit\'s log. It isn\'t available in preview.</string>
+    <string name="note_preview_live">Live shows the head unit\'s log. It is not available in preview.</string>
     <string name="copy_usb">Copy to USB</string>
     <string name="copying">Copying…</string>
     <string name="exporting">Copying the logs to the USB drive…</string>
@@ -62,7 +65,7 @@
     <string name="export_failed">Not all of the logs could be copied. The USB drive may be full.</string>
     <string name="delete">Delete Logs</string>
     <string name="delete_ask">Delete the recorded logs?</string>
-    <string name="delete_detail">They are removed from the head unit and can\'t be brought back.</string>
+    <string name="delete_detail">They are removed from the head unit. This action cannot be undone.</string>
     <string name="deleting">Deleting…</string>
     <string name="delete_failed">The logs could not be deleted.</string>
     <!-- Status -->

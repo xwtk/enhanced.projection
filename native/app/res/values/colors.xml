@@ -8,7 +8,7 @@
     <color name="ink">#ffffffff</color>
     <color name="sub">#ff8d9a9f</color>
     <color name="dim">#ff5f6c71</color>
-    <color name="accent">#ff0abddb</color>
+    <color name="accent">#ff85deed</color>
     <color name="brand">#ff62797f</color>
     <color name="section">#ff8aa1a7</color>
     <color name="risk">#ffe2463a</color>
@@ -17,9 +17,12 @@
     <color name="good">#ff72d98b</color>
     <color name="mark">#ffb6c1c8</color>
     <color name="track">#ff2a3438</color>
-    <!-- Selected section and pressed rows; pressed buttons -->
+    <!-- Selected section, bluer than the accent: its line and its light -->
+    <color name="section_line">#ff0abddb</color>
     <color name="glow">#4d0abddb</color>
+    <!-- Pressed buttons and rows -->
     <color name="press">#24ffffff</color>
+    <color name="row_press">#17ffffff</color>
     <!-- Title bar -->
     <color name="bar_top">#ff1d2326</color>
     <color name="bar_bottom">#ff14191b</color>
@@ -29,13 +32,6 @@
     <color name="btn_bottom">#ff1d2225</color>
     <color name="btn_edge">#ff080b0c</color>
     <color name="btn_light">#12ffffff</color>
-    <color name="sunk_top">#ff0b0f10</color>
-    <color name="sunk_bottom">#ff13181a</color>
-    <color name="sunk_shade">#1f000000</color>
-    <color name="key_top">#ff3b4347</color>
-    <color name="key_mid">#ff31383c</color>
-    <color name="key_low">#ff22282b</color>
-    <color name="key_foot">#ff0f1314</color>
     <!-- Drop-down lists -->
     <color name="menu_top">#ff272e31</color>
     <color name="menu_bottom">#ff1d2326</color>

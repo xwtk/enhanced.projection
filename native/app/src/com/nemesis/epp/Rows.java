@@ -116,9 +116,7 @@ final class Rows extends BaseAdapter implements AdapterView.OnItemClickListener 
     }
 
     private void row(View v, Row r) {
-        TextView sum = (TextView) v.findViewById(R.id.row_summary);
-        sum.setText(r.summary);
-        sum.setVisibility(r.summary.length() > 0 ? View.VISIBLE : View.GONE);
+        Ui.say((TextView) v.findViewById(R.id.row_summary), r.summary);
         mark(v, R.id.row_box, r.box);
         mark(v, R.id.row_radio, r.radio);
         ImageView more = (ImageView) v.findViewById(R.id.row_more);

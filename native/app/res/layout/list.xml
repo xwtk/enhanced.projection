@@ -9,8 +9,5 @@
         android:layout_height="match_parent" />
     <com.nemesis.epp.Wait
         android:id="@+id/empty"
-        android:textColor="@color/sub"
-        android:textSize="20sp"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        style="@style/Wait" />
 </FrameLayout>

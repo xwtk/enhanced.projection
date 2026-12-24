@@ -15,21 +15,26 @@ JAVA = """package com.nemesis.epp;
 import java.io.*;
 import java.util.*;
 public class LogTest {
-    /** stdin: "deleted"; "read <dir> <filter>" prints how many lines, the first and the last; "live <filter>"; "export <dir> <usb>" */
+    /** stdin: "deleted"; "read <dir> <filter>" is the page at its end and "away <dir> <filter>" scrolled away from it, both
+        print how many lines it has, the first and the last ("+" for older ones left out); "export <dir> <usb>" */
     public static void main(String[] a) throws Exception {
-        LogReader r = new LogReader(Arrays.asList(Epp.parse("ev", "name=EV\\nlog-tags=CarEv:I"),
-                Epp.parse("ultra", "name=U\\nlog-match=Driver's Ultra")));
+        List<Epp.Switch> sw = Arrays.asList(Epp.parse("ev", "name=EV\\nlog-tags=CarEv:I"),
+                Epp.parse("ultra", "name=U\\nlog-match=Driver's Ultra"));
+        LogReader r = null;
+        String of = null;
+        List<String> l = new ArrayList<String>();
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         for (String s; (s = in.readLine()) != null; System.out.flush()) {
             String[] w = s.split(" ");
             if (w[0].equals("deleted")) System.out.println(++Epp.deletions);
-            else if (w[0].equals("long")) System.out.println(new LogReader(Arrays.asList(Epp.parse("u",
-                    "name=U\\nlog-match=" + String.join("", Collections.nCopies(300, "\\u754c"))))).liveCommand(LogReader.Filter.EPP));
             else if (w[0].equals("export")) System.out.println(Epp.exportCommand(w[1], w[2]));
-            else if (w[0].equals("live")) System.out.println(r.liveCommand(LogReader.Filter.valueOf(w[1])));
             else {
-                List<String> l = r.recorded(new File(w[1]), LogReader.Filter.valueOf(w[2]));
-                System.out.println(l == null ? "none" : l.isEmpty() ? "0" : l.size() + "|" + l.get(0) + "|" + l.get(l.size() - 1));
+                // another filter: another reader, as on the page
+                if (!w[2].equals(of)) r = new LogReader(new File(w[1]), LogReader.Filter.valueOf(of = w[2]), sw);
+                boolean any = r.look();
+                r.into(l, w[0].equals("read"));
+                System.out.println(!any && l.isEmpty() ? "none" : l.isEmpty() ? "0"
+                        : l.size() + (r.cut() ? "+" : "") + "|" + l.get(0) + "|" + l.get(l.size() - 1));
             }
         }
     }
@@ -60,8 +65,8 @@ def main():
         logs = d / "logs"
         logs.mkdir()
 
-        def read(f):
-            got = ask("read", logs, f).split("|")
+        def read(f, how="read"):
+            got = ask(how, logs, f).split("|")
             return [got[0]] + [x.split()[-1] for x in got[1:]]
 
         assert read("ALL") == ["none"]
@@ -109,19 +114,21 @@ def main():
         # long: the newest 600, from the segment's end
         s1.write_text("".join(line(n) for n in range(30000)))
         assert read("ERRORS") == ["0"]
-        assert read("ALL") == ["600", "29400", "29999"]
-
-        # Live: the filter is logcat's, and grep's for text; a quote in it stays one word
-        assert ask("live", "ALL") == "logcat -d -v threadtime -t 700"
-        assert ask("live", "ERRORS") == "logcat -d -v threadtime '*:E' AndroidRuntime:V DEBUG:V"
-        assert " -s " in ask("live", "CARPLAY") and "'CarEv'" in ask("live", "CARPLAY")
-        cmd = ask("live", "EPP")
-        assert len(cmd) < 700
-        assert ask("long") == "logcat -d -v threadtime -t 3000"  # over 768 bytes, not characters
-        out = subprocess.run(["sh", "-c", cmd.replace("logcat -d -v threadtime", "cat " + str(d / "in"))],
-                             input=None, capture_output=True, text=True) if (d / "in").write_text(
-            line(1) + line(2, msg="Driver's Ultra") + line(3, tag="CarEv")) else None
-        assert out.stdout == line(2, msg="Driver's Ultra") + line(3, tag="CarEv"), out
+        assert read("ALL") == ["600+", "29400", "29999"]
+        # at its end the page goes along with new lines; scrolled away it keeps what it has, until it is back
+        with s1.open("a") as f:
+            f.write("".join(line(n) for n in range(30000, 30100)))
+        assert read("ALL") == ["600+", "29500", "30099"]
+        with s1.open("a") as f:
+            f.write("".join(line(n) for n in range(30100, 30900)))
+        assert read("ALL", "away") == ["1400+", "29500", "30899"]
+        assert read("ALL", "away") == ["1400+", "29500", "30899"]
+        with s1.open("a") as f:
+            f.write(line(30900))
+        assert read("ALL") == ["600+", "30301", "30900"]
+        # deleted while scrolled away
+        s1.unlink()
+        assert read("ALL", "away") == ["none"]
 
         # the export: every file, a .gz that took a segment's place, and a copy that fails
         for x in logs.iterdir():
@@ -145,7 +152,7 @@ def main():
         assert run(ask("export", logs, d / "usb3"), env=env) != 0
         p.stdin.close()
         p.wait()
-    print("ok   logs: recorded segments, filters, live commands, USB export")
+    print("ok   logs: recorded segments, filters, following the end, USB export")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A question over the page (Popup) -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:background="#99000000"
+    android:background="@color/popup_dim"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
     <LinearLayout
@@ -35,32 +35,42 @@
                 android:layout_width="60dp"
                 android:layout_height="60dp" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/popup_text"
-            android:gravity="center"
-            android:lineSpacingMultiplier="1.1"
-            android:textColor="@color/popup_text"
-            android:textSize="24sp"
-            android:paddingLeft="36dp"
-            android:paddingRight="36dp"
-            android:paddingTop="28dp"
+        <!-- Weighted: when it is long it scrolls, and the buttons stay on screen. -->
+        <ScrollView
+            style="@style/Scroll"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-        <TextView
-            android:id="@+id/popup_detail"
-            android:gravity="center"
-            android:lineSpacingMultiplier="1.12"
-            android:textColor="@color/sub"
-            android:textSize="19sp"
-            android:paddingLeft="36dp"
-            android:paddingRight="36dp"
-            android:layout_marginTop="12dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:layout_weight="1">
+            <LinearLayout
+                android:orientation="vertical"
+                android:paddingLeft="36dp"
+                android:paddingRight="36dp"
+                android:paddingTop="28dp"
+                android:paddingBottom="8dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:id="@+id/popup_text"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.1"
+                    android:textColor="@color/popup_text"
+                    android:textSize="24sp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <TextView
+                    android:id="@+id/popup_detail"
+                    android:gravity="center"
+                    android:lineSpacingMultiplier="1.12"
+                    android:textColor="@color/sub"
+                    android:textSize="19sp"
+                    android:layout_marginTop="12dp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+        </ScrollView>
         <LinearLayout
             android:orientation="horizontal"
             android:gravity="center"
-            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="96dp">
             <com.nemesis.epp.Btn

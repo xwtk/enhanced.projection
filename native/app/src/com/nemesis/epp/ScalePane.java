@@ -5,7 +5,6 @@ import android.widget.TextView;
 
 /** Custom Scaling: how large CarPlay and Android Auto each draw. */
 final class ScalePane extends Pane {
-
     ScalePane(MainActivity a) {
         super(a);
     }
@@ -34,6 +33,13 @@ final class ScalePane extends Pane {
     }
 
     void bind() {
+        ((TextView) view.findViewById(R.id.row_title)).setText(R.string.scale_note);
+        for (int id : new int[]{R.id.row_title, R.id.scale_a, R.id.scale_b})
+            view.findViewById(id).setBackgroundDrawable(new Look.Glow(a, R.color.line));
+        for (int id : new int[]{R.id.scale_a, R.id.scale_b}) {
+            step(view.findViewById(id), R.id.scale_less, Glyph.MINUS, -1);
+            step(view.findViewById(id), R.id.scale_more, Glyph.PLUS, 1);
+        }
     }
 
     @Override
@@ -43,7 +49,7 @@ final class ScalePane extends Pane {
         fill(R.id.scale_b, R.string.android_auto, w[1]);
     }
 
-    /** Each size: whose, what it is, and the ways to change it. */
+    /** One size: whose, and what it is. */
     private void fill(int id, int name, final Epp.Switch w) {
         final View row = view.findViewById(id);
         ScaleBar bar = (ScaleBar) row.findViewById(R.id.scale_bar);
@@ -57,8 +63,6 @@ final class ScalePane extends Pane {
                 if (done) a.settings.setScale(w, i);
             }
         });
-        step(row, R.id.scale_less, Glyph.MINUS, bar, -1);
-        step(row, R.id.scale_more, Glyph.PLUS, bar, 1);
         value(row, w, now);
     }
 
@@ -68,7 +72,8 @@ final class ScalePane extends Pane {
         ((Btn) row.findViewById(R.id.scale_more)).usable(i < w.choices.length - 1);
     }
 
-    private void step(View row, int id, String sign, final ScaleBar bar, final int by) {
+    private void step(View row, int id, String sign, final int by) {
+        final ScaleBar bar = (ScaleBar) row.findViewById(R.id.scale_bar);
         Btn b = (Btn) row.findViewById(id);
         b.setText(Glyph.text(a, sign, 24, ""));
         b.setOnClickListener(new View.OnClickListener() {

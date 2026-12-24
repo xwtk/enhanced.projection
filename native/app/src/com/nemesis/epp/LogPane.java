@@ -1,43 +1,49 @@
 package com.nemesis.epp;
 
-import android.os.Process;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.ListView;
 import android.widget.TextView;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Logs. Live: the head unit's log buffer now (logcat through root, so it works with logging off). Recorded: what the
- * logger wrote to /data/nemesis/epp/logs. A filter keeps the lines of one area by tag (or errors by level). At its end the
- * page goes along with what is added; scrolled away from it, it stays where it is. The lines come from LogReader, off the
- * UI thread, and only the rows on screen are laid out.
+ * Logs. Live: the head unit's log (logcat through root, so it works with logging off). Recorded: what the logger wrote to
+ * /data/nemesis/epp/logs. A filter keeps the lines of one area by tag (or errors by level). The page opens at the log's end
+ * and follows what is added there; scrolled away from the end it stays where it is, and a button goes back there.
  */
 final class LogPane extends Pane {
-    private static final long REFRESH_MS = 3000;
+    /** How often the page takes what LogReader has: until its first lines, and then. After it stopped by itself it is
+     *  started again a little later. */
+    private static final int FIRST_MS = 50, POLL_MS = 500, RETRY_MS = 3000;
     /** Rows, some ten screens of them: a longer log has the handle. */
     private static final int MANY = 150;
     private static final LogReader.Filter[] FILTERS = {LogReader.Filter.ALL, LogReader.Filter.EPP, LogReader.Filter.CARPLAY,
             LogReader.Filter.AA, LogReader.Filter.ERRORS};
     private static final int[] FILTER_NAMES = {R.string.f_all, R.string.f_epp, R.string.f_carplay, R.string.f_aa,
             R.string.f_errors};
-    private LogReader reader; // the loads' own, one at a time
-    private List<String> lines = new ArrayList<String>();
+    /** By LogReader's reasons */
+    private static final int[] WHY = {R.string.note_nothing, R.string.note_none_recorded, R.string.note_unreadable};
+    /** Reads the log while the page is in front, or null. */
+    private LogReader reader;
+    /** lines are from reader, not from one before it. */
+    private boolean taken;
+    private long retryAt;
+    private final List<String> lines = new ArrayList<String>();
+    /** There are older lines than these. */
+    private boolean cut;
     /** In place of the lines, as long as there are none; null while they are read. */
-    private String why;
+    private CharSequence why;
     private Handle handle;
     private boolean live = !Epp.preview(), front;
     private int filter;
-    /** a load is running; and something was asked for meanwhile, so its answer is out of date */
-    private boolean loading, again;
     private final Runnable tick = new Runnable() {
         public void run() {
-            if (handle.still() && atEnd()) load();
-            else MainActivity.HANDLER.postDelayed(this, REFRESH_MS);
+            follow();
+            MainActivity.HANDLER.postDelayed(this, reader != null && !taken ? FIRST_MS : POLL_MS);
         }
     };
 
@@ -64,7 +70,9 @@ final class LogPane extends Pane {
         list.setEmptyView(view.findViewById(R.id.log_wait));
         list.setAdapter(rows);
         handle = (Handle) view.findViewById(R.id.log_handle);
-        handle.fill(list);
+        Btn end = (Btn) view.findViewById(R.id.btn_end);
+        end.setText(Glyph.text(a, Glyph.END, 24, ""));
+        handle.fill(list, end);
         ((Wait) view.findViewById(R.id.log_wait)).say(why);
         handle.show(lines.size() > MANY);
         boolean small = Ui.narrow(a);
@@ -146,95 +154,91 @@ final class LogPane extends Pane {
         copy.usable(usable);
         delete.usable(usable);
         ((Btn) tools.findViewById(R.id.btn_menu)).usable(usable);
-        // Deleted, while this page was away from their end
-        if (front && !live && !a.recorded.any() && !lines.isEmpty()) load();
+        if (front && !live && !a.recorded.any() && !lines.isEmpty()) reload();
     }
 
     @Override
     void front(boolean on) {
         front = on;
         MainActivity.HANDLER.removeCallbacks(tick);
-        if (on && (lines.isEmpty() || atEnd())) load();
-        else if (on) MainActivity.HANDLER.postDelayed(tick, REFRESH_MS);
+        stop();
+        if (on) MainActivity.HANDLER.post(tick);
     }
 
     private boolean atEnd() {
         return list.getChildCount() == 0 || list.getLastVisiblePosition() >= rows.getCount() - 1;
     }
 
-    /** From another source or filter: nothing of what is there now stays. */
+    /** From another source or filter, or deleted: nothing of what is there now stays. */
     private void reload() {
         if (view == null) return;
         names();
-        put(new ArrayList<String>(), null);
-        if (front) load();
+        lines.clear();
+        cut = false;
+        rows.notifyDataSetChanged();
+        handle.show(false);
+        say(null);
+        retryAt = 0;
+        front(front);
     }
 
-    private void put(List<String> l, String why) {
-        this.why = why;
-        ((Wait) view.findViewById(R.id.log_wait)).say(why);
-        if (l.equals(lines)) return;
-        lines = l;
-        rows.notifyDataSetChanged();
-        handle.show(lines.size() > MANY);
-        list.setSelection(rows.getCount() - 1);
+    private void say(CharSequence text) {
+        why = text;
+        ((Wait) view.findViewById(R.id.log_wait)).say(text);
     }
 
     private void load() {
-        MainActivity.HANDLER.removeCallbacks(tick);
-        if (loading) {
-            again = true;
+        if (live && Epp.preview()) {
+            say(a.getText(R.string.note_preview_live));
             return;
         }
-        loading = true;
-        final boolean l = live;
-        final LogReader.Filter f = FILTERS[filter];
-        new Thread(new Runnable() {
-            public void run() {
-                Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
-                if (reader == null) reader = new LogReader(Epp.switches(a));
-                List<String> got = null;
-                boolean failed = false;
-                try {
-                    if (!l) got = reader.recorded(Epp.logsDir(a), f);
-                    else if (!Epp.preview()) failed = (got = reader.live(f)) == null;
-                } catch (IOException e) { // a segment gzipped or deleted just now: the next load finds it
-                    failed = true;
-                }
-                final List<String> next = got == null ? new ArrayList<String>() : got;
-                final String none = a.getString(failed ? R.string.note_unreadable : got != null ? R.string.note_nothing
-                        : l ? R.string.note_preview_live : R.string.note_none_recorded);
-                a.runOnUiThread(new Runnable() {
-                    public void run() {
-                        loading = false;
-                        boolean stale = again;
-                        again = false;
-                        if (!front) return;
-                        if (stale) {
-                            load();
-                            return;
-                        }
-                        // Somebody scrolled away meanwhile, to read what is there.
-                        if (lines.isEmpty() || next.isEmpty() || handle.still() && atEnd()) put(next, none);
-                        MainActivity.HANDLER.postDelayed(tick, REFRESH_MS);
-                    }
-                });
-            }
-        }).start();
+        reader = new LogReader(live ? null : Epp.logsDir(a), FILTERS[filter], a.settings.switches);
+        new Thread(reader).start();
     }
 
-    /** Over the oldest line, when there are more than are read. */
-    private boolean cut() {
-        return lines.size() >= LogReader.MAX_LINES;
+    private void stop() {
+        if (reader != null) reader.close();
+        reader = null;
+        taken = false;
+    }
+
+    /** What the log got since the last time. At its end the page goes along with it, and lets go of the oldest lines. */
+    private void follow() {
+        // Its place is not known yet. An empty list is not on screen and has none.
+        if (!handle.still() || list.isLayoutRequested() && !lines.isEmpty()) return;
+        boolean end = atEnd();
+        if (reader == null) {
+            if (end && SystemClock.uptimeMillis() >= retryAt) load();
+            return;
+        }
+        if (!reader.ready()) return;
+        // Scrolled away before the new lines were there, or too long for anybody to read that far: from here on the log is
+        // read again once the page is back at the end.
+        if (!end && (!taken || lines.size() >= LogReader.MOST)) {
+            stop();
+            return;
+        }
+        taken = true;
+        boolean ended = reader.ended();
+        if (reader.into(lines, end)) {
+            cut = reader.cut();
+            rows.notifyDataSetChanged();
+            handle.show(lines.size() > MANY);
+            if (end) list.setSelection(rows.getCount() - 1);
+        }
+        if (lines.isEmpty() && !a.getText(WHY[reader.why()]).equals(why)) say(a.getText(WHY[reader.why()]));
+        if (!ended) return;
+        stop();
+        retryAt = SystemClock.uptimeMillis() + RETRY_MS;
     }
 
     private final BaseAdapter rows = new BaseAdapter() {
         public int getCount() {
-            return lines.size() + (cut() ? 1 : 0);
+            return lines.size() + (cut ? 1 : 0);
         }
 
         public Object getItem(int i) {
-            return !cut() ? lines.get(i) : i > 0 ? lines.get(i - 1) : a.getString(R.string.log_cut, LogReader.MAX_LINES);
+            return !cut ? lines.get(i) : i > 0 ? lines.get(i - 1) : a.getString(R.string.log_cut);
         }
 
         public long getItemId(int i) {
@@ -249,7 +253,7 @@ final class LogPane extends Pane {
         public View getView(int i, View old, ViewGroup parent) {
             TextView v = (TextView) (old != null ? old : a.getLayoutInflater().inflate(R.layout.log_line, parent, false));
             String l = (String) getItem(i);
-            char lv = cut() && i == 0 ? 'D' : LogReader.level(l);
+            char lv = cut && i == 0 ? 'D' : LogReader.level(l);
             v.setText(l);
             v.setTextColor(a.getResources().getColor(lv == 'E' || lv == 'F' ? R.color.risk : lv == 'W' ? R.color.warn
                     : lv == 'D' || lv == 'V' ? R.color.sub : R.color.log_ink));

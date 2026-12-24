@@ -57,8 +57,6 @@ final class StatusPane extends Pane {
         Boolean apUp;
         String wifiProp, btProp, appVersion;
         boolean rootOk, safe;
-        long logBytes;
-        int logFiles;
     }
 
     /** What is on screen, or null until the first look. */
@@ -91,12 +89,17 @@ final class StatusPane extends Pane {
             }
         });
         updated();
-        if (last != null) show(last);
     }
 
     @Override
     void front(boolean on) {
         if (on) refresh();
+    }
+
+    /** The recorded logs are not in the snapshot. */
+    @Override
+    void changed() {
+        if (last != null) show(last);
     }
 
     private void updated() {
@@ -154,7 +157,6 @@ final class StatusPane extends Pane {
         }
         s.wifiProp = prop("persist.sys.iap2.wifi");
         s.btProp = prop("persist.sys.iap2.btconnection");
-        logs(s, Epp.logsDir(c));
         s.appVersion = version(c);
         return s;
     }
@@ -179,16 +181,6 @@ final class StatusPane extends Pane {
         }
     }
 
-    static void logs(Snapshot s, File dir) {
-        File[] f = dir.listFiles();
-        if (f != null)
-            for (File x : f)
-                if (x.getName().startsWith("seg-")) {
-                    s.logFiles++;
-                    s.logBytes += x.length();
-                }
-    }
-
     static int level(String x) {
         return "ok".equals(x) ? OK : "warn".equals(x) ? WARN : "bad".equals(x) ? BAD : OFF;
     }
@@ -201,7 +193,7 @@ final class StatusPane extends Pane {
         }
     }
 
-    static String version(Context c) {
+    private static String version(Context c) {
         try {
             return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
         } catch (Exception e) {
@@ -236,7 +228,6 @@ final class StatusPane extends Pane {
         s.apUp = true;
         s.wifiProp = "t";
         s.btProp = "t";
-        logs(s, Epp.logsDir(c));
         s.appVersion = version(c);
         return s;
     }
@@ -276,8 +267,7 @@ final class StatusPane extends Pane {
         r.add(new Fact("", on ? "On" : "Off", on ? OK : OFF));
         String service = s.svc.get(Epp.SERVICE);
         if (service != null) r.add(new Fact(t(R.string.st_service), cap(service) + ".", level(service, on)));
-        r.add(new Fact(t(R.string.st_logs), s.logFiles == 0 ? "None recorded."
-                : String.format(Locale.US, s.logFiles == 1 ? "%s in %d file." : "%s in %d files.", mb(s.logBytes), s.logFiles), OFF));
+        r.add(new Fact(t(R.string.st_logs), a.recorded.text(), OFF));
         return r;
     }
 
@@ -345,7 +335,7 @@ final class StatusPane extends Pane {
     }
 
     private static Fact unasked(int level) {
-        return new Fact("", "Couldn't ask NEMESIS.", level);
+        return new Fact("", "Unable to ask NEMESIS.", level);
     }
 
     /** A name with its facts under it, the values below each other; the dot is the worst one's. */
@@ -402,7 +392,7 @@ final class StatusPane extends Pane {
     Fact mod(Snapshot s, String id, boolean on, String label, String app) {
         String v = s.state.get(id);
         if (v == null) return new Fact(label,
-                on ? app + " hasn't loaded it yet. Restart the head unit if it doesn't." : "Not loaded.", on ? WARN : OFF);
+                on ? app + " has not loaded it yet. Restart the head unit if it does not." : "Not loaded.", on ? WARN : OFF);
         if (v.startsWith("loaded")) {
             String[] w = v.split(" ");
             String ver = w.length > 1 ? w[1] : "";
@@ -441,9 +431,5 @@ final class StatusPane extends Pane {
 
     static String cap(String s) {
         return s.length() == 0 ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
-    }
-
-    static String mb(long b) {
-        return b < 1048576 ? (b / 1024) + " KB" : String.format(Locale.US, "%.1f MB", b / 1048576.0);
     }
 }

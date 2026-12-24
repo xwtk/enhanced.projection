@@ -4,6 +4,21 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
     </style>
+    <!-- What a line says, and the smaller grey beside or under it -->
+    <style name="Text">
+        <item name="android:textSize">19sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingMultiplier">1.12</item>
+    </style>
+    <!-- What a row is called -->
+    <style name="Text.Name">
+        <item name="android:textSize">23sp</item>
+    </style>
+    <style name="Text.Sub">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
     <!-- For Btn, which draws its own background -->
     <style name="Btn">
         <item name="android:layout_width">wrap_content</item>
@@ -27,16 +42,21 @@
         <item name="android:paddingRight">18dp</item>
         <item name="android:textSize">19sp</item>
     </style>
-    <!-- One of several that share a shape (Btn.ends) -->
-    <style name="Btn.Tab" parent="Btn.Small">
-        <item name="android:paddingLeft">@dimen/tab_pad</item>
-        <item name="android:paddingRight">@dimen/tab_pad</item>
-    </style>
     <!-- Square, an icon in place of text -->
     <style name="Btn.Icon" parent="Btn.Small">
         <item name="android:layout_width">46dp</item>
         <item name="android:paddingLeft">0dp</item>
         <item name="android:paddingRight">0dp</item>
+    </style>
+    <!-- Where there are no rows (Wait) -->
+    <style name="Wait">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:paddingLeft">30dp</item>
+        <item name="android:paddingRight">30dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/sub</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
     </style>
     <!-- Whatever scrolls: it fades where there is more to see -->
     <style name="Scroll">

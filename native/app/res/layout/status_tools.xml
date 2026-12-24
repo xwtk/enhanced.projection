@@ -6,11 +6,9 @@
     android:layout_height="match_parent">
     <TextView
         android:id="@+id/status_updated"
+        style="@style/Text.Sub"
         android:singleLine="true"
         android:ellipsize="end"
-        android:includeFontPadding="false"
-        android:textColor="@color/sub"
-        android:textSize="18sp"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1" />

@@ -10,32 +10,32 @@
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:background="@drawable/title_bg"
+        android:paddingRight="@dimen/page_pad"
         android:layout_width="match_parent"
         android:layout_height="64dp">
         <LinearLayout
             android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingLeft="@dimen/rail_pad"
             android:layout_width="@dimen/rail_w"
             android:layout_height="match_parent">
+            <!-- At the far left: it closes the app, while back stands by the page's title -->
+            <ImageView
+                android:id="@+id/btn_close"
+                android:contentDescription="@string/close"
+                android:scaleType="center"
+                android:layout_width="@dimen/close_w"
+                android:layout_height="64dp" />
             <TextView
+                android:id="@+id/brand"
                 android:text="@string/brand"
+                android:gravity="center_vertical"
                 android:singleLine="true"
                 android:includeFontPadding="false"
                 android:textColor="@color/brand"
                 android:textSize="@dimen/brand_text"
                 android:textStyle="bold"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/version"
-                android:singleLine="true"
-                android:includeFontPadding="false"
-                android:textColor="@color/sub"
-                android:textSize="15sp"
-                android:layout_marginLeft="10dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1" />
         </LinearLayout>
         <View
             android:background="@color/line"
@@ -56,20 +56,15 @@
             android:textColor="@color/ink"
             android:textSize="26sp"
             android:textStyle="bold"
+            android:layout_marginLeft="@dimen/page_pad"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
         <FrameLayout
             android:id="@+id/title_tools"
-            android:layout_marginLeft="12dp"
+            android:layout_marginLeft="22dp"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1" />
-        <ImageView
-            android:id="@+id/btn_close"
-            android:contentDescription="@string/close"
-            android:scaleType="center"
-            android:layout_width="64dp"
-            android:layout_height="64dp" />
     </LinearLayout>
     <!-- baselineAligned would measure the page without a width first, and a list keeps the rows it made then: they do
          not wrap. -->
@@ -100,19 +95,16 @@
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
                 android:visibility="gone"
-                android:minHeight="60dp"
+                android:minHeight="48dp"
                 android:paddingLeft="@dimen/page_pad"
                 android:paddingRight="@dimen/page_pad"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
                 <TextView
                     android:id="@+id/alert_text"
+                    style="@style/Text"
                     android:maxLines="2"
                     android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:lineSpacingMultiplier="1.12"
-                    android:textColor="@color/warn"
-                    android:textSize="19sp"
                     android:paddingTop="10dp"
                     android:paddingBottom="10dp"
                     android:layout_width="0dp"
@@ -122,6 +114,8 @@
                     android:id="@+id/btn_restart"
                     android:text="@string/restart"
                     style="@style/Btn.Small"
+                    android:layout_marginTop="7dp"
+                    android:layout_marginBottom="7dp"
                     android:layout_marginLeft="@dimen/gap" />
             </LinearLayout>
             <!-- MainActivity.note -->
@@ -136,12 +130,9 @@
                 android:layout_height="wrap_content">
                 <TextView
                     android:id="@+id/note_text"
+                    style="@style/Text"
                     android:maxLines="4"
                     android:ellipsize="end"
-                    android:includeFontPadding="false"
-                    android:lineSpacingMultiplier="1.12"
-                    android:textColor="@color/ink"
-                    android:textSize="19sp"
                     android:paddingTop="12dp"
                     android:paddingBottom="12dp"
                     android:layout_width="0dp"

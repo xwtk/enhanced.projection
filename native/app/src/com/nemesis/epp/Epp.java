@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -309,6 +310,11 @@ final class Epp {
         return r.done(ms) ? r.rc : 1;
     }
 
+    /** A root shell that does what is written to it, for output that goes on. */
+    static Process rootShell() throws IOException {
+        return new ProcessBuilder(NEMESIS, "root").redirectErrorStream(true).start();
+    }
+
     /** Runs cmd as root and returns what it printed, or null. */
     static String rootOut(String cmd) {
         Root r = new Root(cmd);
@@ -327,7 +333,7 @@ final class Epp {
         return id.length() > 0 ? id : String.valueOf(System.nanoTime());
     }
 
-    static String drain(InputStream in) throws java.io.IOException {
+    static String drain(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;

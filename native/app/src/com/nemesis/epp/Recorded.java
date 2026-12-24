@@ -92,7 +92,7 @@ final class Recorded {
                     }
                 final boolean some = n > 0;
                 final String text = !some ? c.getString(R.string.logs_none)
-                        : c.getResources().getQuantityString(R.plurals.logs_size, n, StatusPane.mb(bytes), n,
+                        : c.getResources().getQuantityString(R.plurals.logs_size, n, mb(bytes), n,
                                 new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(new Date(newest)));
                 MainActivity.HANDLER.post(new Runnable() {
                     public void run() {
@@ -104,6 +104,10 @@ final class Recorded {
                 });
             }
         }).start();
+    }
+
+    private static String mb(long b) {
+        return b < 1048576 ? (b / 1024) + " KB" : String.format(Locale.US, "%.1f MB", b / 1048576.0);
     }
 
     void copy() {

@@ -18,13 +18,17 @@
         android:layout_gravity="right"
         android:layout_width="44dp"
         android:layout_height="match_parent" />
+    <!-- Clear of the handle -->
+    <com.nemesis.epp.Btn
+        android:id="@+id/btn_end"
+        android:contentDescription="@string/scroll_end"
+        style="@style/Btn.Icon"
+        android:visibility="invisible"
+        android:layout_gravity="right|bottom"
+        android:layout_marginRight="48dp"
+        android:layout_marginBottom="16dp" />
     <com.nemesis.epp.Wait
         android:id="@+id/log_wait"
-        android:lineSpacingMultiplier="1.15"
-        android:paddingLeft="30dp"
-        android:paddingRight="30dp"
-        android:textColor="@color/log_ink"
-        android:textSize="20sp"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        style="@style/Wait"
+        android:textColor="@color/log_ink" />
 </FrameLayout>

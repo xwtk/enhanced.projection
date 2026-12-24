@@ -7,22 +7,7 @@
         android:orientation="vertical"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
-        <TextView
-            android:text="@string/scale_note"
-            android:lineSpacingMultiplier="1.12"
-            android:includeFontPadding="false"
-            android:textColor="@color/sub"
-            android:textSize="18sp"
-            android:paddingLeft="@dimen/page_pad"
-            android:paddingRight="@dimen/page_pad"
-            android:paddingTop="15dp"
-            android:paddingBottom="15dp"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
-        <View
-            android:background="@color/line"
-            android:layout_width="match_parent"
-            android:layout_height="1dp" />
+        <include layout="@layout/row_note" />
         <include android:id="@+id/scale_a" layout="@layout/scale_row" />
         <include android:id="@+id/scale_b" layout="@layout/scale_row" />
     </LinearLayout>

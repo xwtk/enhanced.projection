@@ -26,7 +26,6 @@ import java.util.List;
  */
 public class MainActivity extends Activity {
     static final int SETTINGS = 0, STATUS = 1, LOGS = 2;
-    private static final int[] NAMES = {R.string.tab_settings, R.string.tab_status, R.string.tab_logs};
     /** After opening a page: a quick second tap would land on it. */
     private static final int DEAF_MS = 400;
     static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -65,7 +64,11 @@ public class MainActivity extends Activity {
         setContentView(R.layout.page);
         // The page covers it.
         getWindow().setBackgroundDrawable(null);
-        ((TextView) findViewById(R.id.version)).setText(Ui.narrow(this) ? "" : StatusPane.version(this));
+        findViewById(R.id.brand).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                go(SETTINGS);
+            }
+        });
         Btn back = (Btn) findViewById(R.id.btn_back);
         back.setText(Glyph.text(this, Glyph.BACK, 26, ""));
         back.setOnClickListener(new View.OnClickListener() {
@@ -79,10 +82,10 @@ public class MainActivity extends Activity {
             }
         });
         ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < sections.length; i++) {
             final int to = i;
             TextView t = (TextView) getLayoutInflater().inflate(R.layout.rail_item, rail, false);
-            t.setText(NAMES[i]);
+            t.setText(sections[i].title());
             t.setBackgroundDrawable(new Look.Glow(this, 0));
             t.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
@@ -150,14 +153,13 @@ public class MainActivity extends Activity {
         TextView t = (TextView) findViewById(R.id.title);
         t.setText(p.title());
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) t.getLayoutParams();
-        lp.leftMargin = page != null ? Ui.dp(this, 12) : getResources().getDimensionPixelSize(R.dimen.page_pad);
         // Nothing beside it: a long name gets the whole bar.
         lp.width = p.tools == null ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT;
         lp.weight = p.tools == null ? 1 : 0;
         t.setLayoutParams(lp);
         findViewById(R.id.title_tools).setVisibility(p.tools == null ? View.GONE : View.VISIBLE);
         ViewGroup rail = (ViewGroup) findViewById(R.id.rail);
-        for (int i = 0; i < NAMES.length; i++) {
+        for (int i = 0; i < sections.length; i++) {
             TextView name = (TextView) rail.getChildAt(i);
             name.setTextColor(getResources().getColor(i == section ? R.color.ink : R.color.sub));
             ((Look.Glow) name.getBackground()).on(i == section);
@@ -253,12 +255,12 @@ public class MainActivity extends Activity {
     /** What waits for the head unit's next start, over every page; without NEMESIS that nothing is applied. */
     private void alert() {
         List<String> names = settings.waiting();
-        String text = names.size() == 1 ? getString(R.string.waits_one, names.get(0))
-                : names.size() > 1 ? getString(R.string.waits_many, names.size())
-                : Epp.preview() ? getString(R.string.preview) : null;
-        ((TextView) findViewById(R.id.alert_text)).setText(text);
-        findViewById(R.id.btn_restart).setVisibility(names.isEmpty() ? View.GONE : View.VISIBLE);
-        findViewById(R.id.alert).setVisibility(text == null ? View.GONE : View.VISIBLE);
+        int n = names.size();
+        String what = n == 1 ? names.get(0) : n > 1 ? getString(R.string.waits_count, n) : getString(R.string.preview);
+        String text = getString(n == 1 ? R.string.waits_one : n > 1 ? R.string.waits_many : R.string.preview_text, what);
+        ((TextView) findViewById(R.id.alert_text)).setText(Ui.tint(this, text, what, R.color.warn));
+        findViewById(R.id.btn_restart).setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+        findViewById(R.id.alert).setVisibility(n > 0 || Epp.preview() ? View.VISIBLE : View.GONE);
     }
 
     private void askRestart() {

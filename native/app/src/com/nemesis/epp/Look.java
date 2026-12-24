@@ -23,6 +23,8 @@ import java.nio.ByteBuffer;
 /** NEMESIS Manager's surfaces (its Look.java, without what this app does not use), drawn instead of shipped as images: the
  *  colours come from the day or night resources, and nothing with an edge is stretched. */
 final class Look {
+    private static final int MENU_ROUND = 8;
+
     private Look() {
     }
 
@@ -41,21 +43,18 @@ final class Look {
     }
 
     static Bevel menu(Context c) {
-        return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, 8);
+        return new Bevel(c, R.color.menu_top, R.color.menu_bottom, R.color.menu_edge, MENU_ROUND);
     }
 
-    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. Or the same
-     *  one sunk in: darker, in the shadow of its top edge, and lit along its foot. Or the one of
-     *  a switch that stands up: rounded off toward its foot, which is in shade. */
+    /** A raised surface: a top to bottom gradient, an edge, and a light line under the top edge. */
     static final class Bevel extends Drawable {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path outer = new Path(), inner = new Path();
         private final RectF r = new RectF();
-        private final int top, bottom, edge, light, press, sunkTop, sunkBottom, shade;
-        private final int[] keyFill;
+        private final int top, bottom, edge, light, press;
         private final float dp, radius, edgeW;
-        private Shader fill, sunkFill, keyShade;
-        private boolean left = true, right = true, sunk, key, pressed;
+        private Shader fill;
+        private boolean pressed;
 
         Bevel(Context c, int top, int bottom, int edge, float radiusDp) {
             Resources res = c.getResources();
@@ -64,30 +63,9 @@ final class Look {
             this.edge = res.getColor(edge);
             light = res.getColor(R.color.btn_light);
             press = res.getColor(R.color.press);
-            sunkTop = res.getColor(R.color.sunk_top);
-            sunkBottom = res.getColor(R.color.sunk_bottom);
-            shade = res.getColor(R.color.sunk_shade);
-            keyFill = new int[] {res.getColor(R.color.key_top), res.getColor(R.color.key_mid), res.getColor(R.color.key_low),
-                    res.getColor(R.color.key_foot)};
             dp = res.getDisplayMetrics().density;
             radius = radiusDp * dp;
             edgeW = dp;
-        }
-
-        /** Buttons side by side share one shape: only its ends are rounded. */
-        Bevel ends(boolean l, boolean rt) {
-            left = l;
-            right = rt;
-            onBoundsChange(getBounds());
-            return this;
-        }
-
-        /** One of a switch: the key, or the ground beside it. */
-        void key(boolean v) {
-            if (key == v && sunk == !v) return;
-            key = v;
-            sunk = !v;
-            invalidateSelf();
         }
 
         @Override
@@ -95,17 +73,13 @@ final class Look {
             shape(outer, b, 0);
             shape(inner, b, edgeW);
             fill = new LinearGradient(0, b.top, 0, b.bottom, top, bottom, Shader.TileMode.CLAMP);
-            sunkFill = new LinearGradient(0, b.top, 0, b.bottom, sunkTop, sunkBottom, Shader.TileMode.CLAMP);
-            keyShade = new LinearGradient(0, b.top, 0, b.bottom, keyFill, new float[] {0, 0.5f, 0.8f, 1}, Shader.TileMode.CLAMP);
         }
 
         private void shape(Path path, Rect b, float in) {
-            // Joined to its neighbour: the edge between them is drawn once, by the left one.
-            r.set(b.left + (left ? in : 0), b.top + in, b.right - in, b.bottom - in);
+            r.set(b.left + in, b.top + in, b.right - in, b.bottom - in);
             float rad = Math.max(0, Math.min(radius, Math.min(b.width(), b.height()) / 2f) - in);
-            float l = left ? rad : 0, t = right ? rad : 0;
             path.reset();
-            path.addRoundRect(r, new float[] {l, l, t, t, t, t, l, l}, Path.Direction.CW);
+            path.addRoundRect(r, rad, rad, Path.Direction.CW);
         }
 
         @Override
@@ -117,15 +91,10 @@ final class Look {
                 c.drawPath(outer, p);
             }
             p.setColor(0xFF000000);
-            p.setShader(sunk ? sunkFill : key ? keyShade : fill);
+            p.setShader(fill);
             c.drawPath(inner, p);
             p.setShader(null);
-            if (sunk) {
-                for (int i = 1; i <= 3; i++) band(c, b.top, b.top + edgeW + i * dp, shade);
-                band(c, b.bottom - edgeW - dp, b.bottom, light);
-            } else {
-                band(c, b.top, b.top + edgeW + dp, light);
-            }
+            band(c, b.top, b.top + edgeW + dp, light);
             if (pressed) band(c, b.top, b.bottom, press);
         }
 
@@ -168,24 +137,26 @@ final class Look {
         }
     }
 
-    /** Behind a row or a section's name: a soft light from its foot while it is pressed or selected, and the
-     *  line that ends it, which fades out at both ends under the selected one. */
+    /** Behind a row or a section's name: a plain highlight while it is pressed, a soft light from its foot while
+     *  it is selected, and the line that ends it, which fades out at both ends under the selected one. */
     static final class Glow extends Drawable {
         /** The light and the line under it, the same for all: stretched to each one's size and drawn in its colour.
          *  A gradient for the line would cost the first frame a shader of its own. */
         private static final Bitmap LIGHT = shape(128, 48, 0.46f), FOOT = shape(64, 1, 0.2f);
-        private final Paint p = new Paint(), glow = new Paint(Paint.FILTER_BITMAP_FLAG), foot = new Paint(glow);
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG), glow = new Paint(Paint.FILTER_BITMAP_FLAG), foot = new Paint(glow);
         private final RectF at = new RectF();
-        private final int line, warn;
+        private final int line, warn, press;
         private final float dp;
-        private boolean on, pressed, banner;
+        private float round;
+        private boolean on, pressed, banner, first, last;
 
         /** line: a colour resource, 0 for none. */
         Glow(Context c, int line) {
             Resources res = c.getResources();
             glow.setColor(res.getColor(R.color.glow));
-            foot.setColor(res.getColor(R.color.accent));
+            foot.setColor(res.getColor(R.color.section_line));
             warn = res.getColor(R.color.warn_ground);
+            press = res.getColor(R.color.row_press);
             this.line = line == 0 ? 0 : res.getColor(line);
             dp = res.getDisplayMetrics().density;
         }
@@ -194,6 +165,14 @@ final class Look {
             if (on == v) return;
             on = v;
             invalidateSelf();
+        }
+
+        /** Of a menu: the highlight of its first and last keeps to the menu's round corners. */
+        Glow in(boolean first, boolean last) {
+            this.first = first;
+            this.last = last;
+            round = MENU_ROUND * dp;
+            return this;
         }
 
         void banner(boolean v) {
@@ -224,7 +203,15 @@ final class Look {
                 p.setColor(warn);
                 c.drawRect(b, p);
             }
-            if (on || pressed) c.drawBitmap(LIGHT, null, b, glow);
+            if (on) c.drawBitmap(LIGHT, null, b, glow);
+            if (pressed) {
+                p.setColor(press);
+                c.save();
+                c.clipRect(b);
+                at.set(b.left, first ? b.top : b.top - round, b.right, last ? b.bottom : b.bottom + round);
+                c.drawRoundRect(at, round, round, p);
+                c.restore();
+            }
             if (on) {
                 at.set(b.left + 8 * dp, b.bottom - 2 * dp, b.right - 8 * dp, b.bottom);
                 c.drawBitmap(FOOT, null, at, foot);
