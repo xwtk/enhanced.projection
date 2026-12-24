@@ -29,6 +29,7 @@ import java.util.TreeMap;
  * packages). Collected off the UI thread; what needs root comes from the package's bin/epp-status.sh.
  */
 final class StatusPane extends Pane {
+    private static final String EPP = "enhanced.projection";
     static final int OK = 0, WARN = 1, BAD = 2, OFF = 3;
 
     /** one line under a name: label (may be ""), value, level */
@@ -55,6 +56,8 @@ final class StatusPane extends Pane {
         /** by the target's whole path: two may share a file name */
         final Map<String, String> lp = new TreeMap<String, String>();
         final Map<String, String> svc = new HashMap<String, String>();
+        /** "package key" of each setting that counts from the next restart on */
+        final Set<String> waits = new HashSet<String>();
         final Map<String, Integer> pids = new HashMap<String, Integer>();
         Boolean apUp;
         String wifiProp, btProp, appVersion;
@@ -198,6 +201,7 @@ final class StatusPane extends Pane {
             } else if (w.length >= 2 && "safe".equals(w[0])) s.safe = "1".equals(w[1]);
             else if (w.length >= 3 && "lp".equals(w[0])) s.lp.put(w[1], w[2]);
             else if (w.length >= 3 && "svc".equals(w[0])) s.svc.put(w[1], w[2]);
+            else if (w.length >= 3 && "wait".equals(w[0])) s.waits.add(w[1] + " " + w[2]);
             else if (w.length >= 4 && "sw".equals(w[0])) { // sw <key> <ok|warn|bad|off> <Label>|<value>
                 String rest = l.trim().split("\\s+", 4)[3];
                 int bar = rest.indexOf('|');
@@ -281,9 +285,10 @@ final class StatusPane extends Pane {
 
     private List<Fact> feature(Snapshot s, Epp.Switch w) {
         List<Fact> r = new ArrayList<Fact>();
-        boolean on = on(s, w);
-        r.add(new Fact("", w.choices != null ? w.label(s.settings.get(w.key)) : on ? "On" : "Off", on ? OK : OFF));
-        if (w.state != null) r.add(mod(s, w.state, on, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
+        boolean on = on(s, w), waits = waits(s, w);
+        String v = w.choices != null ? w.label(s.settings.get(w.key)) : on ? "On" : "Off";
+        r.add(waits ? new Fact("", a.getString(R.string.st_waits, v), WARN) : new Fact("", v, on ? OK : OFF));
+        if (w.state != null) r.add(mod(s, w.state, on, waits, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
                 w.loadsIn != null ? w.loadsIn : "The app"));
         if (s.extra.containsKey(w.key)) r.addAll(s.extra.get(w.key));
         return r;
@@ -344,7 +349,7 @@ final class StatusPane extends Pane {
 
     private List<Fact> packages(Snapshot s) {
         List<Fact> r = new ArrayList<Fact>();
-        String epp = s.pkg.get("enhanced.projection");
+        String epp = s.pkg.get(EPP);
         r.add(new Fact("EPP", (epp != null ? epp : "?") + " (app " + s.appVersion + ")", OK));
         if (!s.rootOk) r.add(unasked(BAD));
         else {
@@ -395,17 +400,22 @@ final class StatusPane extends Pane {
         return w.choices != null ? !"Off".equalsIgnoreCase(w.label(v)) : "1".equals(v);
     }
 
+    /** it was changed in NEMESIS Manager, on EPP's page or its package's own, and the old value is in use until a restart */
+    static boolean waits(Snapshot s, Epp.Switch w) {
+        return s.waits.contains(EPP + " " + w.key) || s.waits.contains(w.pkg + " " + w.key);
+    }
+
     /** a service's level: stopped is as it should be while nothing wants it */
     static int level(String st, boolean wanted) {
         return "running".equals(st) ? OK : "failed".equals(st) ? BAD : wanted ? WARN : OFF;
     }
 
-    /** false when every switch of the service's package is off: the service stops itself then */
+    /** false when every switch of the service's package is off, or on only after a restart: the service stops itself then */
     static boolean wanted(Snapshot s, String service) {
         boolean any = false;
         for (Epp.Switch w : s.switches)
             if (service.startsWith(w.pkg + "/")) {
-                if (on(s, w)) return true;
+                if (on(s, w) && !waits(s, w)) return true;
                 any = true;
             }
         return !any;
@@ -416,20 +426,21 @@ final class StatusPane extends Pane {
         return v == null || "-".equals(v) ? new Fact(name, "Not installed.", BAD) : new Fact(name, v, OK);
     }
 
-    /** the mod's state against its switch: they differ until the app restarts */
-    Fact mod(Snapshot s, String id, boolean on, String label, String app) {
+    /** the mod's state against its switch: they differ until the app restarts. One that waits says so itself. */
+    Fact mod(Snapshot s, String id, boolean on, boolean waits, String label, String app) {
         String v = s.state.get(id);
+        boolean due = on && !waits;
         if (v == null) return new Fact(label,
-                on ? app + " has not loaded it yet. Restart the head unit if it does not." : "Not loaded.", on ? WARN : OFF);
+                due ? app + " has not loaded it yet. Restart the head unit if it does not." : "Not loaded.", due ? WARN : OFF);
         if (v.startsWith("loaded")) {
             String[] w = v.split(" ");
             String ver = w.length > 1 ? w[1] : "";
-            return on ? new Fact(label, "Loaded " + ver + " (" + when(v) + ").", OK)
+            return on || waits ? new Fact(label, "Loaded " + ver + " (" + when(v) + ").", OK)
                     : new Fact(label, "Loaded " + ver + ". Off after the head unit restarts.", WARN);
         }
         if (v.startsWith("failed")) return new Fact(label, "Failed to load: " + v.substring(6).trim(), BAD);
         if (v.startsWith("starting")) return new Fact(label, "Loading, or stopped while loading.", WARN);
-        return on ? new Fact(label, "Not loaded. On after the head unit restarts.", WARN) : new Fact(label, "Not loaded.", OFF);
+        return due ? new Fact(label, "Not loaded. On after the head unit restarts.", WARN) : new Fact(label, "Not loaded.", OFF);
     }
 
     Fact proc(Snapshot s, String name, String process) {
@@ -441,7 +452,7 @@ final class StatusPane extends Pane {
     static String serviceName(Snapshot s, String n) {
         int sl = n.indexOf('/');
         String p = sl < 0 ? n : n.substring(0, sl), svc = sl < 0 ? "" : n.substring(sl + 1);
-        String who = "enhanced.projection".equals(p) ? "EPP" : "wireless.projection".equals(p) ? "Wireless Features" : p;
+        String who = EPP.equals(p) ? "EPP" : "wireless.projection".equals(p) ? "Wireless Features" : p;
         for (Epp.Switch w : s.switches) if (w.pkg.equals(p)) who = w.name;
         return who + ("fw".equals(svc) ? " Firewall" : " " + cap(svc));
     }

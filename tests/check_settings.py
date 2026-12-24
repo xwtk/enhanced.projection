@@ -186,8 +186,31 @@ def main():
         u = unit()
         assert u.run("post.sh").returncode == 0 and u.file() == {"logging": "0"}
 
+        # Status: which settings wait for a restart, of EPP and of an add-on with a page of its own
+        u = unit()
+        data, tool = u.d / "nemesis", u.d / "pkg/status.sh"
+        for p in ("enhanced.projection", "my.addon"):
+            (data / "settings").mkdir(parents=True, exist_ok=True)
+            (data / "settings" / p).write_text("")
+        (u.epp / "switches/my_addon").write_text("name=x\npackage=my.addon\n")
+        (u.epp / "switches/other").write_text("name=x\npackage=no.page\n")
+        (u.d / "list.enhanced.projection").write_text("busy=0\n[tbt]\ntype=checkbox\ntitle=[x]\nvalue=1\n[aa_scale]\nsummary=pending=1\nvalue=80\n"
+                                                      "changed=1\npending=1\n[ev_routing]\nvalue=0\npending=1\n[logging]\nvalue=1\n")
+        (u.d / "list.my.addon").write_text("busy=0\n[my_addon]\nvalue=0\npending=1\n")
+        u.tool("nemesis", 'case "$1 $2" in "setting list") print -r -- "$3" >> "$EPP_ROOT/../asked"; cat "$EPP_ROOT/../list.$3" ;; esac')
+        text = (ROOT / "bin/epp-status.sh").read_text(encoding="utf-8")
+        for a, b in (("/system/xbin/nemesis", u.d / "bin/nemesis"), ("/data/nemesis/epp", u.epp), ("/data/nemesis/", "%s/" % data)):
+            text = text.replace(a, str(b))
+        tool.write_text(text)
+        r = subprocess.run(["mksh", str(tool)], env=dict(os.environ, EPP_ROOT=str(u.epp)), capture_output=True, text=True)
+        got = r.stdout.splitlines()
+        assert r.returncode == 0 and not r.stderr and got[-1] == "end 0", r
+        assert [l for l in got if l.startswith("wait")] == ["wait enhanced.projection aa_scale", "wait enhanced.projection ev_routing",
+                                                            "wait my.addon my_addon"], got
+        assert u.asked() == ["enhanced.projection", "my.addon"]
+
     # Only what the head unit's shell has
-    for f in list((ROOT / "scripts").glob("*.sh")) + [ROOT / "svc/logger.sh"]:
+    for f in list((ROOT / "scripts").glob("*.sh")) + [ROOT / "svc/logger.sh", ROOT / "bin/epp-status.sh"]:
         for i, l in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
             code = l.split(" #")[0]
             assert code.lstrip().startswith("#") or not re.search(r"(^|[|;(`]|\$\()\s*(printf|awk|sed|head|tail|tr|wc|cut|stat|find|timeout)\b|\bmv -", code), (f.name, i, l)

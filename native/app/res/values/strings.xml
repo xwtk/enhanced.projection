@@ -46,6 +46,7 @@
     <string name="updated">Updated at %s</string>
     <string name="checking">Checking…</string>
     <string name="st_mod">Loaded in %s</string>
+    <string name="st_waits">%s, after the head unit restarts.</string>
     <string name="st_service">Logger Service</string>
     <string name="st_logs">Logs</string>
     <string name="st_system">System</string>

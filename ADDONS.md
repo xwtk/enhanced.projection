@@ -45,8 +45,9 @@ applies=restart
 ```
 
 NEMESIS checks and keeps the value in `/data/nemesis/settings/<package id>`, `key=value` per line, readable by
-every app. The add-on's code reads it there. With `applies=restart` the Manager offers the restart. All that a
-package can declare: `examples/package-settings` in the NEMESIS repository.
+every app. The add-on's code reads it there. With `applies=restart` the Manager offers the restart, and EPP's
+Status tab says that the new value waits for it. All that a package can declare: `examples/package-settings` in
+the NEMESIS repository.
 
 For EPP's Status tab, give the switch file (below) the same key and `package=<package id>`. A setting with
 choices has their index as the word of each: `choices=0:Off|1:Low|2:High`.

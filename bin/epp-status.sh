@@ -4,6 +4,7 @@
 #   safe 1                      LivePatch is in safe mode: nothing is in use, also after a restart
 #   lp <target> <state>         LivePatch: mounted/farmed (in use) or unmounted (after the next reboot)
 #   svc <name> <state>          those packages' services
+#   wait <id> <key>            a setting of theirs in NEMESIS Manager that counts from the next restart on
 #   sw <key> <level> <Label>|<value>   what a switch's status= tool prints (ADDONS.md), level ok|warn|bad|off
 #   end 0                       the last line: the app knows the tool ran
 N=/system/xbin/nemesis
@@ -29,6 +30,12 @@ done
 $N service list 2>/dev/null | while IFS='|' read -r n m s pid; do
     for p in $pkgs; do
         case $n in $p/*) print -r -- "svc $n $s" ;; esac
+    done
+done
+for p in $pkgs; do
+    [ -f /data/nemesis/settings/$p ] || continue
+    $N setting list $p 2>/dev/null | while IFS= read -r l; do
+        case $l in '['*']') k=${l#?}; k=${k%?} ;; pending=1) print -r -- "wait $p $k" ;; esac
     done
 done
 # each switch's own status tool: only one inside a package's folder (it should answer in well under a second)
