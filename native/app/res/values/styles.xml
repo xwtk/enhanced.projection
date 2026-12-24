@@ -3,6 +3,7 @@
     <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:dropDownListViewStyle">@style/Menu</item>
     </style>
     <!-- What a line says, and the smaller grey beside or under it -->
     <style name="Text">
@@ -73,5 +74,12 @@
         <item name="android:dividerHeight">0dp</item>
         <item name="android:listSelector">@android:color/transparent</item>
         <item name="android:cacheColorHint">@color/bg</item>
+    </style>
+    <!-- Ui.menu's list: on the menu's own colours, not the page's -->
+    <style name="Menu" parent="List">
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:scrollbarSize">8dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/menu_thumb</item>
+        <item name="android:cacheColorHint">#00000000</item>
     </style>
 </resources>
