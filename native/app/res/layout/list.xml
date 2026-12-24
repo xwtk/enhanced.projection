@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ListView
+        android:id="@+id/list"
+        style="@style/List"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+    <com.nemesis.epp.Wait
+        android:id="@+id/empty"
+        style="@style/Wait" />
+</FrameLayout>

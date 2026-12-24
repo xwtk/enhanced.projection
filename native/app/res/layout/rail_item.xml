@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:gravity="center_vertical"
+    android:singleLine="true"
+    android:ellipsize="end"
+    android:includeFontPadding="false"
+    android:textSize="@dimen/rail_text"
+    android:paddingLeft="@dimen/rail_pad"
+    android:paddingRight="12dp"
+    android:layout_width="match_parent"
+    android:layout_height="62dp" />

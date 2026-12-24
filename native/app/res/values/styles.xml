@@ -1,66 +1,85 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="hkmc_bg">#ff1a1d1e</color>
-    <color name="text_title_bar">#ff62797f</color>
-    <color name="body">#ffb6c1c8</color>
-    <color name="dim">#ff888888</color>
-    <color name="warn">#ffe3c565</color>
     <style name="Hkmc" parent="@android:style/Theme.NoTitleBar.Fullscreen">
-        <item name="android:windowBackground">@color/hkmc_bg</item>
+        <item name="android:windowBackground">@color/bg</item>
         <item name="android:windowContentOverlay">@null</item>
+        <item name="android:dropDownListViewStyle">@style/Menu</item>
     </style>
-    <style name="section">
-        <item name="android:textSize">24sp</item>
-        <item name="android:textColor">@color/text_title_bar</item>
-        <item name="android:paddingLeft">22dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">4dp</item>
+    <!-- What a line says, and the smaller grey beside or under it -->
+    <style name="Text">
+        <item name="android:textSize">19sp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:lineSpacingMultiplier">1.12</item>
     </style>
-    <style name="button">
-        <item name="android:layout_height">60dp</item>
-        <item name="android:minWidth">200dp</item>
-        <item name="android:textSize">21sp</item>
-        <item name="android:textColor">@color/title_btn_text</item>
-        <item name="android:background">@drawable/co_bt_title</item>
-        <item name="android:paddingLeft">22dp</item>
-        <item name="android:paddingRight">22dp</item>
-    </style>
-    <color name="ok">#ff6fbf73</color>
-    <color name="bad">#ffe57373</color>
-    <style name="tab">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">match_parent</item>
-        <item name="android:minWidth">150dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:paddingLeft">22dp</item>
-        <item name="android:paddingRight">22dp</item>
+    <!-- What a row is called -->
+    <style name="Text.Name">
         <item name="android:textSize">23sp</item>
-        <item name="android:textColor">@color/tab_text</item>
-        <item name="android:background">@drawable/tab_bg</item>
-        <item name="android:clickable">true</item>
     </style>
-    <style name="chip">
+    <style name="Text.Sub">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textColor">@color/sub</item>
+    </style>
+    <!-- For Btn, which draws its own background -->
+    <style name="Btn">
         <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">52dp</item>
-        <item name="android:minWidth">110dp</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:minWidth">96dp</item>
+        <item name="android:paddingLeft">22dp</item>
+        <item name="android:paddingRight">22dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/ink</item>
         <item name="android:gravity">center</item>
-        <item name="android:layout_marginRight">8dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">false</item>
+    </style>
+    <!-- In the title bar and the bars under it -->
+    <style name="Btn.Small">
+        <item name="android:layout_height">46dp</item>
+        <item name="android:minWidth">0dp</item>
         <item name="android:paddingLeft">18dp</item>
         <item name="android:paddingRight">18dp</item>
-        <item name="android:textSize">20sp</item>
-        <item name="android:textColor">@color/tab_text</item>
-        <item name="android:background">@drawable/chip_bg</item>
-        <item name="android:clickable">true</item>
+        <item name="android:textSize">19sp</item>
     </style>
-    <style name="chip_gap">
-        <item name="android:layout_width">22dp</item>
-        <item name="android:layout_height">1dp</item>
+    <!-- Square, an icon in place of text -->
+    <style name="Btn.Icon" parent="Btn.Small">
+        <item name="android:layout_width">46dp</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
     </style>
-    <style name="divider">
-        <item name="android:layout_width">1dp</item>
+    <!-- Where there are no rows (Wait) -->
+    <style name="Wait">
+        <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
-        <item name="android:layout_marginTop">12dp</item>
-        <item name="android:layout_marginBottom">12dp</item>
-        <item name="android:background">#ff2e3436</item>
+        <item name="android:paddingLeft">30dp</item>
+        <item name="android:paddingRight">30dp</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textColor">@color/sub</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+    <!-- Whatever scrolls: it fades where there is more to see -->
+    <style name="Scroll">
+        <item name="android:requiresFadingEdge">vertical</item>
+        <item name="android:fadingEdgeLength">30dp</item>
+        <item name="android:fadeScrollbars">false</item>
+        <item name="android:scrollbarSize">4dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/scroll_thumb</item>
+    </style>
+    <!-- cacheColorHint: the colour behind the list. With it the fade is a gradient drawn over the rows; without, the list goes
+         through a layer of its own in every frame. -->
+    <style name="List" parent="Scroll">
+        <item name="android:divider">@null</item>
+        <item name="android:dividerHeight">0dp</item>
+        <item name="android:listSelector">@android:color/transparent</item>
+        <item name="android:cacheColorHint">@color/bg</item>
+    </style>
+    <!-- Ui.menu's list: on the menu's own colours, not the page's -->
+    <style name="Menu" parent="List">
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:scrollbarSize">8dp</item>
+        <item name="android:scrollbarThumbVertical">@drawable/menu_thumb</item>
+        <item name="android:cacheColorHint">#00000000</item>
     </style>
 </resources>

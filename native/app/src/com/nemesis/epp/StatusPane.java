@@ -1,83 +1,160 @@
 package com.nemesis.epp;
 
-import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Context;
+import android.graphics.Paint;
 import android.net.wifi.WifiManager;
-import android.view.LayoutInflater;
+import android.os.FileObserver;
 import android.view.View;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 
 /**
- * The Status tab: each registered switch (each feature package's and add-on's, /data/nemesis/epp/switches) next
- * to what is really in: the mod its runtime reports in /data/nemesis/epp/state, and the rows its own
+ * Status: each registered switch (each feature package's and add-on's, /data/nemesis/epp/switches) next
+ * to what is really in: the mod its runtime reports in /data/nemesis/epp/state, and the facts its own
  * status tool prints. Then the system around it (CarPlay session, processes, patches, services,
  * packages). Collected off the UI thread; what needs root comes from the package's bin/epp-status.sh.
  */
-final class StatusPane {
+final class StatusPane extends Pane {
+    private static final String EPP = "enhanced.projection";
     static final int OK = 0, WARN = 1, BAD = 2, OFF = 3;
 
-    /** one row: label, value, level */
-    static final class Row {
+    /** one line under a name: label (may be ""), value, level */
+    static final class Fact {
         final String label, value;
         final int level;
 
-        Row(String label, String value, int level) {
+        Fact(String label, String value, int level) {
             this.label = label;
             this.value = value;
             this.level = level;
         }
     }
 
-    /** everything the tab shows, gathered at once */
+    /** everything the page shows, gathered at once */
     static final class Snapshot {
         Map<String, String> settings;
         List<Epp.Switch> switches;
         final Map<String, String> state = new HashMap<String, String>();
         /** what each switch's status tool said, by key */
-        final Map<String, List<Row>> extra = new HashMap<String, List<Row>>();
+        final Map<String, List<Fact>> extra = new HashMap<String, List<Fact>>();
         final Map<String, String> pkg = new HashMap<String, String>();
         final Map<String, String> pkgName = new HashMap<String, String>();
         /** by the target's whole path: two may share a file name */
-        final Map<String, String> lp = new java.util.TreeMap<String, String>();
+        final Map<String, String> lp = new TreeMap<String, String>();
         final Map<String, String> svc = new HashMap<String, String>();
+        /** "package key" of each setting that counts from the next restart on */
+        final Set<String> waits = new HashSet<String>();
         final Map<String, Integer> pids = new HashMap<String, Integer>();
         Boolean apUp;
         String wifiProp, btProp, appVersion;
         boolean rootOk, safe;
-        long logBytes;
-        int logFiles;
     }
 
-    private final Activity a;
-    private volatile boolean loading;
+    /** What is on screen, or null until the first look. */
+    private Snapshot last;
+    private Rows rows;
+    /** Of the facts' labels, to measure them. */
+    private Paint pen;
+    private String updated = "";
+    /** It is being gathered; and once more after that. */
+    private boolean loading, again;
+    /** A setting was changed in NEMESIS Manager: a moment later, as its service follows it, and once for several. */
+    private final Runnable changed = new Runnable() {
+        public void run() {
+            refresh();
+        }
+    };
+    private final FileObserver settings = new FileObserver(Epp.DIR, FileObserver.MOVED_TO) {
+        public void onEvent(int event, String name) {
+            if (!Epp.SETTINGS.endsWith("/" + name)) return;
+            MainActivity.HANDLER.removeCallbacks(changed);
+            MainActivity.HANDLER.postDelayed(changed, 1000);
+        }
+    };
 
-    StatusPane(Activity a) {
-        this.a = a;
+    StatusPane(MainActivity a) {
+        super(a);
     }
 
-    void refresh() {
+    CharSequence title() {
+        return a.getString(R.string.tab_status);
+    }
+
+    int body() {
+        return R.layout.list;
+    }
+
+    int bar() {
+        return R.layout.status_tools;
+    }
+
+    void bind() {
+        rows = new Rows(a);
+        list = (ListView) view.findViewById(R.id.list);
+        list.setAdapter(rows);
+        list.setEmptyView(view.findViewById(R.id.empty));
+        pen = ((TextView) a.getLayoutInflater().inflate(R.layout.row_fact, null).findViewById(R.id.row_title)).getPaint();
+        tools.findViewById(R.id.btn_refresh).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                refresh();
+            }
+        });
+        updated();
+    }
+
+    void front(boolean on) {
+        if (on) {
+            settings.startWatching();
+            refresh();
+        } else {
+            settings.stopWatching();
+            MainActivity.HANDLER.removeCallbacks(changed);
+        }
+    }
+
+    /** The recorded logs are not in the snapshot. */
+    void changed() {
+        if (last != null) show(last);
+    }
+
+    private void updated() {
+        // The ring says it the first time.
+        ((TextView) tools.findViewById(R.id.status_updated))
+                .setText(loading && last != null ? a.getString(R.string.checking) : updated);
+        ((Btn) tools.findViewById(R.id.btn_refresh)).usable(!loading);
+    }
+
+    private void refresh() {
+        again = loading;
         if (loading) return;
         loading = true;
-        ((TextView) a.findViewById(R.id.status_updated)).setText(R.string.checking);
+        updated();
         new Thread(new Runnable() {
             public void run() {
                 final Snapshot s = Epp.preview() ? preview(a) : collect(a);
                 a.runOnUiThread(new Runnable() {
                     public void run() {
                         loading = false;
+                        last = s;
+                        updated = a.getString(R.string.updated,
+                                new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()));
+                        updated();
                         show(s);
+                        if (again) refresh();
                     }
                 });
             }
@@ -86,9 +163,9 @@ final class StatusPane {
 
     static Snapshot collect(Context c) {
         Snapshot s = new Snapshot();
-        s.switches = Epp.switches(c);
-        s.settings = Epp.read(c, s.switches);
-        List<String> names = new ArrayList<String>(java.util.Arrays.asList("carplay"));
+        s.switches = Epp.switches();
+        s.settings = Epp.read(s.switches);
+        List<String> names = new ArrayList<String>(Arrays.asList("carplay"));
         for (Epp.Switch w : s.switches) if (w.state != null) names.add(w.state);
         for (String n : names) {
             String v = Epp.state(n);
@@ -115,7 +192,6 @@ final class StatusPane {
                 && !new File("/sys/class/net/wlan0").exists()) s.apUp = true;
         s.wifiProp = prop("persist.sys.iap2.wifi");
         s.btProp = prop("persist.sys.iap2.btconnection");
-        logs(s, Epp.logsDir(c));
         s.appVersion = version(c);
         return s;
     }
@@ -129,37 +205,20 @@ final class StatusPane {
             } else if (w.length >= 2 && "safe".equals(w[0])) s.safe = "1".equals(w[1]);
             else if (w.length >= 3 && "lp".equals(w[0])) s.lp.put(w[1], w[2]);
             else if (w.length >= 3 && "svc".equals(w[0])) s.svc.put(w[1], w[2]);
+            else if (w.length >= 3 && "wait".equals(w[0])) s.waits.add(w[1] + " " + w[2]);
             else if (w.length >= 4 && "sw".equals(w[0])) { // sw <key> <ok|warn|bad|off> <Label>|<value>
                 String rest = l.trim().split("\\s+", 4)[3];
                 int bar = rest.indexOf('|');
                 if (bar <= 0) continue;
-                List<Row> r = s.extra.get(w[1]);
-                if (r == null) s.extra.put(w[1], r = new ArrayList<Row>());
-                r.add(new Row(rest.substring(0, bar).trim(), rest.substring(bar + 1).trim(), level(w[2])));
+                List<Fact> r = s.extra.get(w[1]);
+                if (r == null) s.extra.put(w[1], r = new ArrayList<Fact>());
+                r.add(new Fact(rest.substring(0, bar).trim(), rest.substring(bar + 1).trim(), level(w[2])));
             }
         }
     }
 
-    static void logs(Snapshot s, File dir) {
-        File[] f = dir.listFiles();
-        if (f != null)
-            for (File x : f)
-                if (x.getName().startsWith("seg-")) {
-                    s.logFiles++;
-                    s.logBytes += x.length();
-                }
-    }
-
     static int level(String x) {
         return "ok".equals(x) ? OK : "warn".equals(x) ? WARN : "bad".equals(x) ? BAD : OFF;
-    }
-
-    static int num(String x) {
-        try {
-            return Integer.parseInt(x);
-        } catch (Exception e) {
-            return -1;
-        }
     }
 
     static String prop(String k) {
@@ -170,7 +229,7 @@ final class StatusPane {
         }
     }
 
-    static String version(Context c) {
+    private static String version(Context c) {
         try {
             return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName;
         } catch (Exception e) {
@@ -181,8 +240,8 @@ final class StatusPane {
     /** A believable snapshot for the emulator (no NEMESIS): everything on and in, a session up. */
     static Snapshot preview(Context c) {
         Snapshot s = new Snapshot();
-        s.switches = Epp.switches(c);
-        s.settings = Epp.read(c, s.switches);
+        s.switches = Epp.switches();
+        s.settings = Epp.read(s.switches);
         long now = System.currentTimeMillis();
         boolean ultra = Epp.on(s.settings, "carplay_ultra");
         s.state.put("egmp-carplay-ev-routing", "loaded 0.4.3-ioniq6.15.1 " + (now - 600000));
@@ -205,7 +264,6 @@ final class StatusPane {
         s.apUp = true;
         s.wifiProp = "t";
         s.btProp = "t";
-        logs(s, Epp.logsDir(c));
         s.appVersion = version(c);
         return s;
     }
@@ -216,114 +274,139 @@ final class StatusPane {
         return a.getString(id);
     }
 
-    void show(Snapshot s) {
-        LinearLayout f = (LinearLayout) a.findViewById(R.id.status_features), y = (LinearLayout) a.findViewById(R.id.status_system);
-        f.removeAllViews();
-        y.removeAllViews();
-        List<Row> r = new ArrayList<Row>();
-        for (Epp.Switch w : s.switches) {
-            String v = value(s, w);
-            boolean on = on(s, w);
-            section(f, w.name);
-            r.clear();
-            r.add(new Row(t(R.string.st_switch), w.choices != null ? w.label(v) : on ? "On" : "Off", on ? OK : OFF));
-            if (w.state != null) r.add(mod(s, w.state, on, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
-                    w.loadsIn != null ? w.loadsIn : "The app"));
-            List<Row> x = s.extra.get(w.key);
-            if (x != null) r.addAll(x);
-            rows(f, r);
-        }
-        boolean logging = Epp.on(s.settings, Epp.LOGGING);
+    private void show(Snapshot s) {
+        List<Row> out = new ArrayList<Row>();
+        out.add(Row.head(t(R.string.features)));
+        for (Epp.Switch w : s.switches) group(out, w.name, feature(s, w));
+        group(out, t(R.string.logging), logging(s));
+        out.add(Row.head(t(R.string.st_system)));
+        group(out, t(R.string.st_carplay), carplay(s));
+        group(out, t(R.string.st_patches), patches(s));
+        group(out, t(R.string.st_services), services(s));
+        group(out, t(R.string.st_packages), packages(s));
+        rows.show(out);
+    }
 
-        section(f, t(R.string.logging));
-        r.clear();
-        r.add(new Row(t(R.string.st_switch), logging ? "On" : "Off", logging ? OK : OFF));
-        String lsvc = s.svc.get("enhanced.projection/logger");
-        if (lsvc != null) r.add(new Row(t(R.string.st_service), cap(lsvc) + ".", level(lsvc, logging)));
-        r.add(new Row(t(R.string.st_logs), s.logFiles == 0 ? "None recorded."
-                : String.format(Locale.US, s.logFiles == 1 ? "%s in %d file." : "%s in %d files.", mb(s.logBytes), s.logFiles), OFF));
-        rows(f, r);
+    private List<Fact> feature(Snapshot s, Epp.Switch w) {
+        List<Fact> r = new ArrayList<Fact>();
+        boolean on = on(s, w), waits = waits(s, w);
+        String v = w.choices != null ? w.label(s.settings.get(w.key)) : on ? "On" : "Off";
+        r.add(waits ? new Fact("", a.getString(R.string.st_waits, v), WARN) : new Fact("", v, on ? OK : OFF));
+        if (w.state != null) r.add(mod(s, w.state, on, waits, a.getString(R.string.st_mod, w.loadsIn != null ? w.loadsIn : "Its App"),
+                w.loadsIn != null ? w.loadsIn : "The app"));
+        if (s.extra.containsKey(w.key)) r.addAll(s.extra.get(w.key));
+        return r;
+    }
 
-        // ---- system ----
-        section(y, t(R.string.st_carplay));
-        r.clear();
+    private List<Fact> logging(Snapshot s) {
+        List<Fact> r = new ArrayList<Fact>();
+        boolean on = Epp.on(s.settings, Epp.LOGGING);
+        r.add(new Fact("", on ? "On" : "Off", on ? OK : OFF));
+        String service = s.svc.get(Epp.SERVICE);
+        if (service != null) r.add(new Fact(t(R.string.st_service), cap(service) + ".", level(service, on)));
+        r.add(new Fact(t(R.string.st_logs), a.recorded.text(), OFF));
+        return r;
+    }
+
+    private List<Fact> carplay(Snapshot s) {
+        List<Fact> r = new ArrayList<Fact>();
         String cp = s.state.get("carplay");
-        if (cp != null && cp.startsWith("connected")) r.add(new Row(t(R.string.st_session), "Connected since " + when(cp) + ".", OK));
-        else if (cp != null) r.add(new Row(t(R.string.st_session), "Not connected" + (when(cp) != null ? " (last ended " + when(cp) + ")." : "."), OFF));
-        if (s.apUp != null) r.add(new Row(t(R.string.st_projection_ap), s.apUp ? "Up." : "Down.", s.apUp ? OK : WARN));
+        if (cp != null) {
+            boolean on = cp.startsWith("connected");
+            r.add(new Fact(t(R.string.st_session), on ? "Connected since " + when(cp) + "."
+                    : "Not connected" + (when(cp) != null ? " (last ended " + when(cp) + ")." : "."), on ? OK : OFF));
+        }
+        if (s.apUp != null) r.add(new Fact(t(R.string.st_projection_ap), s.apUp ? "Up." : "Down.", s.apUp ? OK : WARN));
         r.add(proc(s, "Iap2", "com.tcc.iap2server"));
         r.add(proc(s, "DiPO", "com.daudio.app.dipo"));
         r.add(proc(s, "PhoneProjection", "com.daudio.app.phoneprojection"));
         r.add(proc(s, "Android Auto", "com.google.android.projection.sink"));
-        rows(y, r);
+        return r;
+    }
 
-        section(y, t(R.string.st_patches));
-        r.clear();
-        if (!s.rootOk) r.add(new Row(t(R.string.st_patches), "Couldn't ask NEMESIS.", BAD));
-        else {
-            int in = 0, pending = 0;
-            StringBuilder later = new StringBuilder();
-            for (Map.Entry<String, String> e : s.lp.entrySet()) {
-                String tg = e.getKey().substring(e.getKey().lastIndexOf('/') + 1), st = e.getValue();
-                if ("mounted".equals(st) || "farmed".equals(st)) in++;
-                else {
-                    pending++;
-                    later.append(later.length() > 0 ? ", " : "").append(tg);
-                }
-            }
-            r.add(new Row("In Use", in + " of " + (in + pending) + ".", pending == 0 && in > 0 ? OK : in == 0 ? BAD : WARN));
-            if (s.safe) r.add(new Row("Safe Mode", "On. The patches stay off until it is turned off.", BAD));
-            else if (pending > 0) r.add(new Row("After Restart", later + ".", WARN));
+    private static List<Fact> patches(Snapshot s) {
+        List<Fact> r = new ArrayList<Fact>();
+        if (!s.rootOk) {
+            r.add(unasked(BAD));
+            return r;
         }
-        rows(y, r);
-
-        section(y, t(R.string.st_services));
-        r.clear();
-        for (Map.Entry<String, String> e : new java.util.TreeMap<String, String>(s.svc).entrySet()) {
-            String n = e.getKey(), st = e.getValue();
-            if (n.equals("enhanced.projection/logger")) continue; // under Logging
-            r.add(new Row(serviceName(s, n), cap(st) + ".", level(st, wanted(s, n))));
+        int in = 0;
+        StringBuilder later = new StringBuilder();
+        for (Map.Entry<String, String> e : s.lp.entrySet()) {
+            if ("mounted".equals(e.getValue()) || "farmed".equals(e.getValue())) in++;
+            else later.append(later.length() > 0 ? ", " : "").append(new File(e.getKey()).getName());
         }
-        if (r.isEmpty()) r.add(new Row(t(R.string.st_services), s.rootOk ? "None registered." : "Couldn't ask NEMESIS.", WARN));
-        rows(y, r);
+        r.add(new Fact("In Use", in + " of " + s.lp.size() + ".", in == 0 ? BAD : in < s.lp.size() ? WARN : OK));
+        if (s.safe) r.add(new Fact("Safe Mode", "On. The patches stay off until it is turned off.", BAD));
+        else if (later.length() > 0) r.add(new Fact("After Restart", later + ".", WARN));
+        return r;
+    }
 
-        section(y, t(R.string.st_packages));
-        r.clear();
-        r.add(new Row("EPP", (s.pkg.containsKey("enhanced.projection") ? s.pkg.get("enhanced.projection") : "?")
-                + " (app " + s.appVersion + ")", OK));
-        if (!s.rootOk) r.add(new Row(t(R.string.st_packages), "Couldn't ask NEMESIS.", BAD));
+    private static List<Fact> services(Snapshot s) {
+        List<Fact> r = new ArrayList<Fact>();
+        for (Map.Entry<String, String> e : new TreeMap<String, String>(s.svc).entrySet())
+            if (!e.getKey().equals(Epp.SERVICE)) // under Logging
+                r.add(new Fact(serviceName(s, e.getKey()), cap(e.getValue()) + ".", level(e.getValue(), wanted(s, e.getKey()))));
+        if (r.isEmpty()) r.add(s.rootOk ? new Fact("", "None registered.", WARN) : unasked(WARN));
+        return r;
+    }
+
+    private List<Fact> packages(Snapshot s) {
+        List<Fact> r = new ArrayList<Fact>();
+        String epp = s.pkg.get(EPP);
+        r.add(new Fact("EPP", (epp != null ? epp : "?") + " (app " + s.appVersion + ")", OK));
+        if (!s.rootOk) r.add(unasked(BAD));
         else {
             r.add(installed(s, "wireless.projection", "Wireless Features"));
             r.add(installed(s, "projection.carplay-aa", "Wireless CarPlay and Improved Android Auto"));
             r.add(installed(s, "projection.wifi-recovery", "Phone Projection after Wi-Fi Use"));
             // the others, once each: a package can have several switches
-            java.util.Set<String> shown = new java.util.HashSet<String>(java.util.Arrays.asList("projection.carplay-aa", "projection.wifi-recovery"));
+            Set<String> shown = new HashSet<String>(Arrays.asList("projection.carplay-aa", "projection.wifi-recovery"));
             for (Epp.Switch w : s.switches)
                 if (!w.own() && shown.add(w.pkg)) r.add(installed(s, w.pkg, s.pkgName.containsKey(w.pkg) ? s.pkgName.get(w.pkg) : w.name));
         }
         boolean props = "t".equals(s.wifiProp) && "t".equals(s.btProp);
-        r.add(new Row(t(R.string.st_iap2_props), props ? "Wireless CarPlay on." : "wifi=" + s.wifiProp + ", bt=" + s.btProp, props ? OK : WARN));
-        rows(y, r);
-
-        ((TextView) a.findViewById(R.id.status_updated)).setText(a.getString(R.string.updated,
-                new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date())));
+        r.add(new Fact(t(R.string.st_iap2_props),
+                props ? "Wireless CarPlay on." : "wifi=" + s.wifiProp + ", bt=" + s.btProp, props ? OK : WARN));
+        return r;
     }
 
-    static boolean loaded(Snapshot s, String mod) {
-        String v = s.state.get(mod);
-        return v != null && v.startsWith("loaded");
+    private static Fact unasked(int level) {
+        return new Fact("", "Unable to ask NEMESIS.", level);
     }
 
-    /** the value a switch's package uses: with Custom Scaling on Global, scale_global for both phones */
-    static String value(Snapshot s, Epp.Switch w) {
-        String g = s.settings.get("scale_global");
-        return "scale".equals(w.ui) && g != null && "0".equals(s.settings.get("scale_mode")) ? g : s.settings.get(w.key);
+    /** A name with its facts under it, the values below each other; the dot is the worst one's. */
+    private void group(List<Row> out, String name, List<Fact> facts) {
+        float wide = 0;
+        int worst = OFF;
+        for (Fact f : facts) {
+            wide = Math.max(wide, pen.measureText(f.label));
+            worst = worst(worst, f.level);
+        }
+        out.add(Row.group(name, worst));
+        for (Fact f : facts) {
+            int column = f.label.length() == 0 ? 0 : (int) wide + Ui.dp(a, 20);
+            out.add(Row.fact(f.label, f.value, f.level, column, f == facts.get(facts.size() - 1)));
+        }
+    }
+
+    private static int worst(int a, int b) {
+        return a == OFF ? b : b == OFF ? a : Math.max(a, b);
+    }
+
+    static int color(int level) {
+        return level == OK ? R.color.good : level == WARN ? R.color.warn : level == BAD ? R.color.risk : R.color.dim;
     }
 
     /** a choice is off only when it says so */
     static boolean on(Snapshot s, Epp.Switch w) {
-        String v = value(s, w);
+        String v = s.settings.get(w.key);
         return w.choices != null ? !"Off".equalsIgnoreCase(w.label(v)) : "1".equals(v);
+    }
+
+    /** it was changed in NEMESIS Manager, on EPP's page or its package's own, and the old value is in use until a restart */
+    static boolean waits(Snapshot s, Epp.Switch w) {
+        return s.waits.contains(EPP + " " + w.key) || s.waits.contains(w.pkg + " " + w.key);
     }
 
     /** a service's level: stopped is as it should be while nothing wants it */
@@ -331,47 +414,49 @@ final class StatusPane {
         return "running".equals(st) ? OK : "failed".equals(st) ? BAD : wanted ? WARN : OFF;
     }
 
-    /** false when every switch of the service's package is off: the service stops itself then */
+    /** false when every switch of the service's package is off, or on only after a restart: the service stops itself then */
     static boolean wanted(Snapshot s, String service) {
         boolean any = false;
         for (Epp.Switch w : s.switches)
             if (service.startsWith(w.pkg + "/")) {
-                if (on(s, w)) return true;
+                if (on(s, w) && !waits(s, w)) return true;
                 any = true;
             }
         return !any;
     }
 
-    static Row installed(Snapshot s, String id, String name) {
+    static Fact installed(Snapshot s, String id, String name) {
         String v = s.pkg.get(id);
-        return v == null || "-".equals(v) ? new Row(name, "Not installed.", BAD) : new Row(name, v, OK);
+        return v == null || "-".equals(v) ? new Fact(name, "Not installed.", BAD) : new Fact(name, v, OK);
     }
 
-    /** the mod's state against its switch: they differ until the app restarts */
-    Row mod(Snapshot s, String id, boolean on, String label, String app) {
+    /** the mod's state against its switch: they differ until the app restarts. One that waits says so itself. */
+    Fact mod(Snapshot s, String id, boolean on, boolean waits, String label, String app) {
         String v = s.state.get(id);
-        if (v == null) return new Row(label, on ? app + " hasn't loaded it yet. Restart the head unit if it doesn't." : "Not loaded.", on ? WARN : OFF);
+        boolean due = on && !waits;
+        if (v == null) return new Fact(label,
+                due ? app + " has not loaded it yet. Restart the head unit if it does not." : "Not loaded.", due ? WARN : OFF);
         if (v.startsWith("loaded")) {
             String[] w = v.split(" ");
             String ver = w.length > 1 ? w[1] : "";
-            return on ? new Row(label, "Loaded " + ver + " (" + when(v) + ").", OK)
-                    : new Row(label, "Loaded " + ver + ". Off after the head unit restarts.", WARN);
+            return on || waits ? new Fact(label, "Loaded " + ver + " (" + when(v) + ").", OK)
+                    : new Fact(label, "Loaded " + ver + ". Off after the head unit restarts.", WARN);
         }
-        if (v.startsWith("failed")) return new Row(label, "Failed to load: " + v.substring(6).trim(), BAD);
-        if (v.startsWith("starting")) return new Row(label, "Loading, or stopped while loading.", WARN);
-        return on ? new Row(label, "Not loaded. On after the head unit restarts.", WARN) : new Row(label, "Not loaded.", OFF);
+        if (v.startsWith("failed")) return new Fact(label, "Failed to load: " + v.substring(6).trim(), BAD);
+        if (v.startsWith("starting")) return new Fact(label, "Loading, or stopped while loading.", WARN);
+        return due ? new Fact(label, "Not loaded. On after the head unit restarts.", WARN) : new Fact(label, "Not loaded.", OFF);
     }
 
-    Row proc(Snapshot s, String name, String process) {
+    Fact proc(Snapshot s, String name, String process) {
         Integer pid = s.pids.get(process);
-        return pid == null ? new Row(name, "Not running.", OFF) : new Row(name, "Running.", OK);
+        return pid == null ? new Fact(name, "Not running.", OFF) : new Fact(name, "Running.", OK);
     }
 
     /** a service's label: its package's name (EPP, Wireless Features or the add-on's), then the service */
     static String serviceName(Snapshot s, String n) {
         int sl = n.indexOf('/');
         String p = sl < 0 ? n : n.substring(0, sl), svc = sl < 0 ? "" : n.substring(sl + 1);
-        String who = "enhanced.projection".equals(p) ? "EPP" : "wireless.projection".equals(p) ? "Wireless Features" : p;
+        String who = EPP.equals(p) ? "EPP" : "wireless.projection".equals(p) ? "Wireless Features" : p;
         for (Epp.Switch w : s.switches) if (w.pkg.equals(p)) who = w.name;
         return who + ("fw".equals(svc) ? " Firewall" : " " + cap(svc));
     }
@@ -389,32 +474,5 @@ final class StatusPane {
 
     static String cap(String s) {
         return s.length() == 0 ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
-    }
-
-    static String mb(long b) {
-        return b < 1048576 ? (b / 1024) + " KB" : String.format(Locale.US, "%.1f MB", b / 1048576.0);
-    }
-
-    private void section(LinearLayout into, String title) {
-        TextView v = new TextView(a, null, 0);
-        v.setTextAppearance(a, 0);
-        v.setText(title);
-        v.setTextSize(24);
-        v.setTextColor(a.getResources().getColor(R.color.text_title_bar));
-        float d = a.getResources().getDisplayMetrics().density;
-        v.setPadding((int) (22 * d), (int) (14 * d), (int) (22 * d), (int) (2 * d));
-        into.addView(v);
-    }
-
-    private void rows(LinearLayout into, List<Row> rows) {
-        LayoutInflater li = LayoutInflater.from(a);
-        for (Row r : rows) {
-            View v = li.inflate(R.layout.row_status, into, false);
-            ((TextView) v.findViewById(R.id.st_label)).setText(r.label);
-            ((TextView) v.findViewById(R.id.st_value)).setText(r.value);
-            ((ImageView) v.findViewById(R.id.st_dot)).setImageResource(
-                    r.level == OK ? R.drawable.dot_ok : r.level == WARN ? R.drawable.dot_warn : r.level == BAD ? R.drawable.dot_bad : R.drawable.dot_off);
-            into.addView(v);
-        }
     }
 }

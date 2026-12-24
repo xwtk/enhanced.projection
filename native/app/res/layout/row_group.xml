@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Over its facts (row_fact) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="13dp"
+    android:paddingBottom="2dp"
+    android:paddingLeft="@dimen/page_pad"
+    android:paddingRight="@dimen/page_pad"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <com.nemesis.epp.Dot
+        android:id="@+id/row_dot"
+        android:layout_marginRight="@dimen/gap"
+        android:layout_width="@dimen/dot"
+        android:layout_height="@dimen/dot" />
+    <TextView
+        android:id="@+id/row_title"
+        style="@style/Text.Name"
+        android:singleLine="true"
+        android:ellipsize="end"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

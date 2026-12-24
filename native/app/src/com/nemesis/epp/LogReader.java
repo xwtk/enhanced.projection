@@ -1,10 +1,11 @@
 package com.nemesis.epp;
 
+import android.os.SystemClock;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -15,18 +16,21 @@ import java.util.TreeMap;
 import java.util.zip.GZIPInputStream;
 
 /**
- * The lines the Logs tab shows: the newest MAX_LINES of one filter. Live: logcat applies the filter itself, so the
- * whole log buffer is searched. Recorded: the logger's newest two segments, then only what was added since the
- * last read. Used by one load at a time, off the UI thread.
+ * Reads the lines of one filter from a log, and whatever is added to it from then on, until it is closed. Runs off the UI
+ * thread; the page takes the lines from it when it is ready for them. Live: the head unit's whole log buffer. Recorded:
+ * the logger's newest two segments, then what it adds.
  */
-final class LogReader {
-    static final int MAX_LINES = 600;
-    /** lines asked of logcat without a filter, and with one when its lines are too many for NEMESIS's answer */
-    static final int LIVE_ALL = 700, LIVE_CUT = 3000;
-    /** NEMESIS keeps the first 512 KB a root command prints; END is missing from an answer it cut */
-    static final int ANSWER_MAX = 512 * 1024;
-    static final String END = "epp-log-end";
+final class LogReader implements Runnable {
+    /** The page shows the newest ones; scrolled away from the end it also gets what is added, up to MOST in all. */
+    static final int MAX_LINES = 600, MOST = 10 * MAX_LINES;
     static final long TAIL_BYTES = 512 * 1024;
+    /** Why there are no lines. */
+    static final int NOTHING = 0, NONE_RECORDED = 1, UNREADABLE = 2;
+    /** How often the logger's files are looked at. */
+    private static final int LOOK_MS = 400;
+    /** Logcat first brings all that the head unit has kept, some megabytes at most. That is over when less than POUR
+     *  bytes came in POUR_MS, and is not waited for longer than POUR_MOST_MS. */
+    private static final int POUR = 32 * 1024, POUR_MS = 200, POUR_MOST_MS = 3000;
 
     enum Filter { ALL, EPP, CARPLAY, AA, ERRORS }
 
@@ -38,15 +42,33 @@ final class LogReader {
     private final Set<String> aa = set("EPP", "NemWifiAp", "GalReceiver", "GalConnectionSession", "GalReceiverService",
             "GpmNaviTBTManager", "AAProjection", "PhoneProjection");
 
-    /** Recorded: the lines kept so far, their filter, and the segment read last and how far (in plain bytes) */
-    private final ArrayDeque<String> kept = new ArrayDeque<String>();
-    private Filter keptFor;
+    /** The logger's folder, or null for the live log. */
+    private final File dir;
+    private final Filter filter;
+    /** Recorded: the segment read last, how far (in plain bytes), and how long its file was then. */
     private String segment;
-    private long at;
+    private long at, seen;
     private int deletions;
 
-    /** the add-ons' tags (log-tags: "Tag" or "Tag:V", comma or space separated) and text (log-match) */
-    LogReader(List<Epp.Switch> sw) {
+    /** Lines that the page has not taken yet. */
+    private final ArrayList<String> rows = new ArrayList<String>();
+    /** rows are not what comes after the page's lines, but take their place. */
+    private boolean fresh = true;
+    /** There were older lines. */
+    private boolean cut;
+    /** All that was there at the start has been read; and nothing more will come. */
+    private boolean whole, ended;
+    private boolean closed;
+    private int why = NOTHING;
+    private Process logcat;
+    /** Since when logcat runs, and for ready() how much came until when. */
+    private long since, lookedAt;
+    private int got, before;
+
+    /** sw: the add-ons' tags (log-tags: "Tag" or "Tag:V", comma or space separated) and text (log-match). */
+    LogReader(File dir, Filter filter, List<Epp.Switch> sw) {
+        this.dir = dir;
+        this.filter = filter;
         for (Epp.Switch w : sw) {
             for (String t : w.logTags.split("[,\\s]+")) {
                 int c = t.indexOf(':');
@@ -60,76 +82,153 @@ final class LogReader {
         }
     }
 
-    /** the newest matching lines of the head unit's log, or null when it could not be read */
-    List<String> live(Filter f) {
-        String out = Epp.rootOut(liveCommand(f) + "; echo " + END);
-        if (out != null && !out.endsWith(END + "\n")) {
-            if (out.length() < ANSWER_MAX / 4) return null; // an error, not a log
-            // cut, and its newest lines are the ones missing: ask for fewer
-            out = Epp.rootOut("logcat -d -v threadtime -t " + LIVE_CUT + "; echo " + END);
+    public void run() {
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        try {
+            if (dir == null) live();
+            else follow();
+        } catch (IOException e) {
+            // Closed, or without root: what came so far stays.
+        } catch (InterruptedException e) {
+            // Nobody does that.
+        } finally {
+            synchronized (this) {
+                whole = ended = true;
+                why = UNREADABLE;
+            }
         }
-        if (out == null) return null;
-        ArrayDeque<String> q = new ArrayDeque<String>();
-        for (String l : out.split("\n")) add(q, l, f);
-        return new ArrayList<String>(q);
     }
 
-    /** logcat's own -t counts lines before it filters, so with a filter the whole buffer is asked for */
-    String liveCommand(Filter f) {
-        StringBuilder sb = new StringBuilder("logcat -d -v threadtime");
-        switch (f) {
-            case EPP: // its lines go by their text too, whatever their tag
-                sb.append(" | grep -F");
-                for (String t : epp) sb.append(" -e ").append(quote(t));
-                for (String m : eppMatch) sb.append(" -e ").append(quote(m));
-                break;
-            case CARPLAY:
-            case AA:
-                sb.append(" -s");
-                for (String t : f == Filter.AA ? aa : carplay) sb.append(' ').append(quote(t));
-                break;
-            case ERRORS:
-                sb.append(" '*:E' AndroidRuntime:V DEBUG:V");
-                break;
-            default:
-                sb.append(" -t " + LIVE_ALL);
+    synchronized void close() {
+        closed = true;
+        notifyAll();
+        if (logcat != null) end(logcat);
+    }
+
+    /** False while the log's first lines are still coming in. */
+    synchronized boolean ready() {
+        if (whole) return true;
+        if (logcat == null) return false;
+        long now = SystemClock.elapsedRealtime();
+        if (now - since > POUR_MOST_MS) return true;
+        if (now - lookedAt < POUR_MS) return false;
+        boolean over = before > 0 && got - before < POUR;
+        lookedAt = now;
+        before = got;
+        return over;
+    }
+
+    /** It stopped by itself. */
+    synchronized boolean ended() {
+        return ended;
+    }
+
+    synchronized boolean cut() {
+        return cut;
+    }
+
+    synchronized int why() {
+        return why;
+    }
+
+    /** Puts what came since the last time into lines; trim: and lets go of the oldest ones. False when they stay the same. */
+    synchronized boolean into(List<String> lines, boolean trim) {
+        if (rows.isEmpty() && (!fresh || lines.isEmpty())) return false;
+        if (fresh) lines.clear();
+        fresh = false;
+        lines.addAll(rows);
+        rows.clear();
+        if (trim) trim(lines);
+        notifyAll();
+        return true;
+    }
+
+    private synchronized void put(ArrayDeque<String> more) throws InterruptedException {
+        // The page takes none while a finger is on it.
+        while (!fresh && rows.size() > MOST && !closed) wait();
+        rows.addAll(more);
+        if (fresh) trim(rows);
+    }
+
+    private void trim(List<String> lines) {
+        if (lines.size() <= MAX_LINES) return;
+        lines.subList(0, lines.size() - MAX_LINES).clear();
+        cut = true;
+    }
+
+    private void live() throws IOException, InterruptedException {
+        // A root shell: a root command only answers once it has ended. The shell's input ends when this side is closed,
+        // also when the app dies, and logcat with it.
+        Process p = Epp.rootShell();
+        synchronized (this) {
+            logcat = p;
+            since = lookedAt = SystemClock.elapsedRealtime();
+            if (closed) end(p);
         }
-        // more add-ons than one root command holds: the newest lines, filtered here
-        return sb.toString().getBytes(StandardCharsets.UTF_8).length > Epp.ROOT_MAX - 40 ? "logcat -d -v threadtime -t " + LIVE_CUT : sb.toString();
+        p.getOutputStream().write("logcat -v threadtime & read x; kill $!\n".getBytes());
+        p.getOutputStream().flush();
+        lines(p.getInputStream(), new ArrayDeque<String>());
     }
 
-    private static String quote(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
+    private static void end(Process p) {
+        try {
+            p.getOutputStream().close();
+        } catch (IOException e) {
+            // It has ended already.
+        }
+        p.destroy();
     }
 
-    /** the newest matching lines of the recorded logs, or null when there are none in dir */
-    List<String> recorded(File dir, Filter f) throws IOException {
+    private void follow() throws InterruptedException {
+        while (true) {
+            int none;
+            try {
+                none = look() ? NOTHING : NONE_RECORDED;
+            } catch (IOException e) { // a segment gzipped or deleted just now: the next look finds it
+                none = UNREADABLE;
+            }
+            synchronized (this) {
+                why = none;
+                whole = true;
+                if (!closed) wait(LOOK_MS);
+                if (closed) return;
+            }
+        }
+    }
+
+    /** Reads what the logger has added; false when there are no recorded logs. */
+    boolean look() throws IOException, InterruptedException {
         TreeMap<String, File> segs = segments(dir);
         int del = Epp.deletions;
-        if (segs.isEmpty() || del != deletions) segment = null; // a new file may have an old one's name
-        deletions = del;
-        if (segs.isEmpty()) return null;
-        File last = segs.lastEntry().getValue(), now = segment == null ? null : segs.get(segment);
-        if (f != keptFor || now == null || !gz(now) && now.length() < at) {
-            kept.clear();
-            keptFor = f;
+        File now = segment == null ? null : segs.get(segment);
+        // The first time, or they were deleted: a new file may have an old one's name.
+        if (now == null || del != deletions || !gz(now) && now.length() < at) {
+            synchronized (this) {
+                rows.clear();
+                fresh = true;
+                cut = false;
+            }
+            deletions = del;
+            segment = null;
+            if (segs.isEmpty()) return false;
+            File last = segs.lastEntry().getValue();
             String before = segs.lowerKey(segs.lastKey());
             // without a filter the newest segment's end is enough, once it is long enough
-            boolean end = f == Filter.ALL && !gz(last) && last.length() > TAIL_BYTES;
+            boolean end = filter == Filter.ALL && !gz(last) && last.length() > TAIL_BYTES;
             segment = end || before == null ? segs.lastKey() : before;
             at = end ? last.length() - TAIL_BYTES : 0;
+            seen = -1;
         }
         for (String s : segs.tailMap(segment).keySet()) {
+            File f = segs.get(s);
+            long len = f.length();
             if (!s.equals(segment)) at = 0;
+            else if (len == seen) continue;
             segment = s;
-            at += read(segs.get(s), at, f);
+            at += read(f, at);
+            seen = len;
         }
-        return new ArrayList<String>(kept);
-    }
-
-    /** the newest segment's name, for the line above the log */
-    String segment() {
-        return "seg-" + segment;
+        return true;
     }
 
     /** the segments by number; while one is being gzipped both files are there, and the plain one is whole */
@@ -151,8 +250,10 @@ final class LogReader {
         return f.getName().endsWith(".gz");
     }
 
-    /** adds the matching lines from byte `from` on; returns how many bytes of whole lines it went through */
-    private long read(File file, long from, Filter f) throws IOException {
+    /** Puts the lines from byte `from` on; returns how many bytes of whole lines it went through. */
+    private long read(File file, long from) throws IOException, InterruptedException {
+        ArrayDeque<String> more = new ArrayDeque<String>();
+        long done = 0;
         InputStream in = new FileInputStream(file);
         try {
             if (gz(file)) in = new GZIPInputStream(in, 65536);
@@ -161,38 +262,52 @@ final class LogReader {
                 if (n <= 0) return 0;
                 left -= n;
             }
-            byte[] b = new byte[65536];
-            int have = 0;
-            long done = 0;
-            for (int n; (n = in.read(b, have, b.length - have)) > 0; ) {
-                int start = 0, end = have + n;
-                for (int i = have; i < end; i++)
-                    if (b[i] == '\n') {
-                        add(kept, new String(b, start, i - start, "UTF-8"), f);
-                        start = i + 1;
-                    }
-                if (start == 0 && end == b.length) start = end; // no line is this long
-                have = end - start;
-                System.arraycopy(b, start, b, 0, have);
-                done += start;
-            }
-            return done;
+            done = lines(in, more);
         } catch (IOException e) {
-            if (gz(file)) return 0; // a damaged old segment: go on with the next one
-            throw e;
+            // a damaged old segment: go on with the next one
+            if (!gz(file)) throw e;
         } finally {
             in.close();
         }
+        put(more);
+        return done;
     }
 
-    private void add(ArrayDeque<String> to, String l, Filter f) {
-        if (l.length() == 0 || l.startsWith("-----") || l.equals(END) || !match(l, f)) return;
-        if (to.size() == MAX_LINES) to.removeFirst();
+    /** Goes through in to its end; the live log's lines are put as they come, else they are left in more. */
+    private long lines(InputStream in, ArrayDeque<String> more) throws IOException, InterruptedException {
+        byte[] b = new byte[65536];
+        int have = 0;
+        long done = 0;
+        for (int n; (n = in.read(b, have, b.length - have)) > 0; ) {
+            int start = 0, end = have + n;
+            for (int i = have; i < end; i++)
+                if (b[i] == '\n') {
+                    add(more, new String(b, start, i - start, "UTF-8"));
+                    start = i + 1;
+                }
+            if (start == 0 && end == b.length) start = end; // no line is this long
+            have = end - start;
+            System.arraycopy(b, start, b, 0, have);
+            done += start;
+            if (dir != null) continue;
+            put(more);
+            more.clear();
+            synchronized (this) {
+                got += n;
+            }
+        }
+        return done;
+    }
+
+    private void add(ArrayDeque<String> to, String l) {
+        // Between logcat's lines there may be what the shell says.
+        if (l.length() == 0 || l.startsWith("-----") || dir == null && level(l) == ' ' || !match(l)) return;
+        if (to.size() == MOST) to.removeFirst();
         to.add(l);
     }
 
-    boolean match(String l, Filter f) {
-        switch (f) {
+    private boolean match(String l) {
+        switch (filter) {
             case ERRORS: {
                 char level = level(l);
                 if (level == 'E' || level == 'F') return true;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same by day and by night; those that differ are in colors.xml, once for each. -->
+<resources>
+    <!-- What is behind a popup, and the bar at the side of what scrolls -->
+    <color name="popup_dim">#99000000</color>
+    <color name="scroll_thumb">#997f8c91</color>
+</resources>
