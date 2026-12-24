@@ -51,6 +51,14 @@ EPP 4.0 shows such a switch as a checkbox that stores `0` or `1`.
 | `switches/<key>` | EPP's and each add-on's postinstall | One file per switch (below). |
 | `state/<name>` | The add-on's code in the app it loads in (uid system) | What it did, for the Status tab (below). |
 | `logs/` | EPP's logger service | Recorded log segments (`seg-NNNNNN.log`, older ones gzipped). |
+| `external-ap` | A USB Wi-Fi adapter package's root service | The adapter's hotspot for wireless CarPlay (below). |
+
+## USB Wi-Fi adapters
+
+A package that runs a USB Wi-Fi adapter needs no switch or patch here. It either makes the adapter the car's own `wlan0`,
+or names it `tether`, runs its own hotspot and writes that hotspot's name and passphrase to `external-ap`. CarPlay takes
+any other interface name for a wired connection. The steps and the file's format are in
+[`projection.carplay-aa`'s README](https://github.com/xwtk/projection.carplay-aa#external-usb-wi-fi).
 
 ## The switch file
 
