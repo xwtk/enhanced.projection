@@ -16,6 +16,7 @@ MAXSEG=8388608      # plain segment size before it is gzipped
 BUDGET=262144000    # gzipped segments kept; oldest are deleted beyond this
 
 # Unrelated chatter (radio, Micom, themes, split-screen widgets, BT player/PBAP, SPP byte dumps).
+# MicomAudioService stays in: it says which sound has the speakers and why the car refused one (CarPlay's directions).
 DENY="MicomD:W CoNA:W RadioService:W ThemeScheduleService:W RDO_MICOM_CMD_EVENT:W
 UserProfileService:W AdvancedLauncher:W SplitScreen:W SplitScreenViewBTAudio:W
 SplitScreenViewCompass:W SplitScreenViewEvGTMode:W SplitScreenClimateView:W
@@ -25,7 +26,7 @@ MobisAvrcpControllerService:W HEVService:W TimePolicyManager:W BCMCanManager:W
 PhoneNumberUtils:W SXM65HD:W HKMC_RadioNA:W VoiceMemo:W SearchFilterProvider:W HDBandScan:W
 natureSound:W DriveModeDataEV:W BluetoothContactsProvider:W BluetoothPbapManager:W
 CallLogProvider:W HDSaturnMain:W HDSaturnMain-JNI:W DATCService:W libMzSds:W BluelightService:W
-bt-sdp:W bt-hci:W HfDeviceBTCMSppApi:I BroadcastQueue:W audio_a2dp_hw:W MicomAudioService:W
+bt-sdp:W bt-hci:W HfDeviceBTCMSppApi:I BroadcastQueue:W audio_a2dp_hw:W
 VehicleSettings:W BCMService:W PgsService:W hostapd:W EPPLOGGER:S"
 
 EVT_TAGS="BTCMStateMachine:I ExSL:I CarPlay_:I TccCarPlay:I AAProjection:D

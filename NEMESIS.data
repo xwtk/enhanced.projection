@@ -4,7 +4,7 @@ id=enhanced.projection
 name=Enhanced Phone Projection
 favicon=files/icon.png
 type=application,service
-package-version=4.1.5
+package-version=4.1.6
 short-desc="Wireless CarPlay, Android Auto and TBT, with a control app."
 detailed-desc="Enhanced Phone Projection:
 - Wireless CarPlay and Improved Android Auto
@@ -13,7 +13,7 @@ detailed-desc="Enhanced Phone Projection:
 - Settings in NEMESIS Manager
 - An app: status, logs to USB
 Uninstall EPP 3.x and HU Logger first."
-changelog="The log is in a monospace font"
+changelog="Logs say why the car refused a sound"
 os=any
 models=any
 ; the features (3.x's patches) live in these packages; HU Logger is this package's logger now. NEMESIS 1.18.0 brought
